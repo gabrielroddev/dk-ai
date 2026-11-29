@@ -40,3 +40,31 @@ class DesktopTests(unittest.TestCase):
         self.d.start("execute",{"op":"execute","text":"criar arquivo tardio.txt | teste","delay":4},12)
         self.d.stop();self.assertFalse(self.d.jobs)
         self.assertFalse((self.d.s.folder/"tardio.txt").exists())
+
+    def test_barra_painel_mascote(self):
+        d=self.d
+        self.assertEqual(d.view_mode,"dock")
+        self.assertTrue(d.strip.get_visible())
+        self.assertFalse(d.win.get_visible())
+        d.submit("abra");self.assertTrue(d.win.get_visible())
+        d.submit("apenas o mascote");self.assertTrue(d.floating.get_visible())
+        self.assertFalse(d.win.get_visible());self.assertFalse(d.strip.get_visible())
+        d.submit("minimize");self.assertFalse(d.floating.get_visible())
+        d.submit("barra compacta");self.assertTrue(d.strip.get_visible())
+
+    def test_parar_processo_filho_e_ignorar_resposta_tardia(self):
+        import subprocess,sys,psutil
+        from pathlib import Path
+        pidfile=Path(self.tmp.name)/"filho"
+        child=subprocess.Popen([sys.executable,"-c",
+            "import subprocess,sys,time;from pathlib import Path;"
+            "p=subprocess.Popen([sys.executable,'-c','import time;time.sleep(20)']);"
+            "Path(sys.argv[1]).write_text(str(p.pid));time.sleep(20)",str(pidfile)],start_new_session=True)
+        self.d.jobs["speak"]=child;self.d.continuous=True;self.d.resume_wake=True
+        self.pump(lambda:pidfile.exists() and pidfile.stat().st_size>0)
+        pid=int(pidfile.read_text())
+        self.d.stop();child.wait(timeout=3)
+        self.pump(lambda:not psutil.pid_exists(pid) or psutil.Process(pid).status()==psutil.STATUS_ZOMBIE)
+        self.d.event("speak",child,{"erro":"evento atrasado"})
+        self.assertNotIn(("DK","evento atrasado"),self.d.chat)
+        self.assertFalse(self.d.jobs or self.d.resume_wake or self.d.continuous)

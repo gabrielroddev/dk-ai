@@ -1,0 +1,74 @@
+{
+  "dkai/__init__.py": [
+    "ec19c36c0a774ca0b6a566121eebfc87e5c742829dc66c1a98ca53a103a859c6",
+    "7cb7c58d5bd1232122767efcd30c6dbcccdbfe655f0a99de2d50c658c3e7562d"
+  ],
+  "dkai/__main__.py": [
+    "a3a2a6b8f4c78303fe4bc81cd74d7011216ac674de71798214b029bf2e67cfe4",
+    "acd450bc172eb657cf0e64e9e03d830bde5359cd8b7d325444096063bb8eb829"
+  ],
+  "dkai/clockinfo.py": [
+    null,
+    "f239958b56c94d5dacbcfdc0a6d17e19e22d2d2e2bed03bd5745b714de422e96"
+  ],
+  "dkai/core.py": [
+    "92eafb8f5910cef94752154d9fc9701f7020324515b4f4dd04b64218ed8e1283",
+    "f5216274ef0e8033d6e37600898f277684737639957ed4da75d37a5bc8f94330"
+  ],
+  "dkai/desktop.py": [
+    "3de71b272a95c83e09858a5a47624c6cbaabe88077e6591b3bada696d4ecb522",
+    "a84578e7cce20d87b2d50a09764581daee0e84b31f2af654976303a5a2969d94"
+  ],
+  "dkai/local_session.py": [
+    null,
+    "8dc73314d90dce3a07551ded41a8a7e5dc667a50eac6784182f627ea8062b916"
+  ],
+  "dkai/models.py": [
+    "3923b9e6dd804d97a6ceac732cd82ff607962bbb1ae3608a81d4527ecfc8750c",
+    "93d54c0d306f1755753819fe76c02df5df7600fd1edba9596628da03ac0e04f4"
+  ],
+  "dkai/panels.py": [
+    "dcdfb825101a71488404fd0ca5f489b0c6f7784166ca046b8626df0442aca920",
+    "c44af3946d653dfed6bce0a87796825eaaae8e7dc01ce7423d1889389ba62bb9"
+  ],
+  "dkai/resources/style.css": [
+    "34ca2ba1f622e155716a3269801e48f41f614d6f8494fd966c48c737379a8411",
+    "8c439f54e67985de9d9ac91e559a539b0baa59d8192006995c5a443e1bbbaef3"
+  ],
+  "dkai/speech.py": [
+    "b2f4bda0d388421c918e2cdebaeb74b4f659c05effacb1464968b9950bd45008",
+    "7546284398fd9168b599b911450d659fca476bdeca6c77ad9425f3fc0ca4f944"
+  ],
+  "dkai/state.py": [
+    "6ac209737d3c36110dc04eeb7c927e276fa63a91e46f55750e8220b77cd37653",
+    "ece81b18ee95e0ad8f99a7abdd105f5eda0fe1a97e4deda06d6234bf9c6f15e3"
+  ],
+  "dkai/voice.py": [
+    "4453b22c67ff54eaafbc4ac519c5c35b7b8333c2827ac963a34de8f426e89af6",
+    "b641cb5164de25946309410b3c2128a32137c427ccff2426236b9cd2cf918823"
+  ],
+  "dkai/worker.py": [
+    "003aeb63c44c05e9b8d0c26535c95a763cb4b3f5b31b9c16b874e45214ed6e29",
+    "2dc96e3c23d33f4450c1896d80788ac53be34fcc6d9e35e15dfdad5636454e40"
+  ],
+  "scripts/atualizar-usuario.py": [
+    null,
+    "b576b9cddcdb50d5a0321e872e7c7a4f4e7c02e0adf2a13e043ed1236b861567"
+  ],
+  "scripts/empacotar.py": [
+    "0b27b8346ca9b982a71421b8fed44be504d92a5d99b1d088f7b1a6b721996718",
+    "f791bed8720a220822156fe58d5f24c8de01fb2228044740dad3f04ef03c6157"
+  ],
+  "scripts/instalar-deb.sh": [
+    "bce0e30f14a1ba4027d0d2aaabf4c93bc20bb89869882e039564ed5409154206",
+    "fd50a7d0a7be6776e57f34d1cd886e7deb23b7ada41c2fcaab79fb794ae78cd8"
+  ],
+  "scripts/instalar-faber.sh": [
+    null,
+    "a14f7b1690feb32649926b3b9c0c46d56bae57e4ca26a627905796838b2cc121"
+  ],
+  "scripts/runtime.py": [
+    "40a7ae6560a1ed0f8a43ef746a293f99e176c4efa090fdf30a761a5900b15ff4",
+    "8cf5e8e3c71713fe2196a8c0d4ed45d220f45079641faa215c871378acc6b6ab"
+  ]
+}

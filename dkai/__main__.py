@@ -22,10 +22,14 @@ def app_gui(background):
             action=Gio.SimpleAction.new("parar",None)
             action.connect("activate",lambda *_:a.ui.stop())
             a.add_action(action)
+            for name in ("panel","hide","cat_only","dock"):
+                command=Gio.SimpleAction.new(name.replace("_","-"),None)
+                command.connect("activate",lambda *_args,mode=name:a.ui.switch_view(mode))
+                a.add_action(command)
     app.connect("activate",activate)
     return app.run([sys.argv[0]])
 
-def stop_desktop():
+def desktop_action(action="parar"):
     from gi.repository import Gio,GLib
     try:
         bus=Gio.bus_get_sync(Gio.BusType.SESSION,None)
@@ -33,8 +37,8 @@ def stop_desktop():
             GLib.Variant("(s)",("br.dkai.Desktop",)),None,0,1000,None).unpack()[0]
         if owns:
             bus.call_sync("br.dkai.Desktop","/br/dkai/Desktop","org.gtk.Actions","Activate",
-                GLib.Variant("(sava{sv})",("parar",[],{})),None,0,2000,None)
-        return "Parada encaminhada à interface." if owns else "Nenhuma instância gráfica ativa nesta sessão."
+                GLib.Variant("(sava{sv})",(action.replace("_","-"),[],{})),None,0,2000,None)
+        return "Comando encaminhado à interface." if owns else "Nenhuma instância gráfica ativa nesta sessão."
     except GLib.Error:return "Barramento da sessão gráfica indisponível."
 
 def main(argv=None):
@@ -56,11 +60,12 @@ def main(argv=None):
             print(transcribe(args.transcrever))
         elif args.falar:
             from .speech import speak
-            speak(args.falar,s.pref("speed"),s.pref("volume"))
+            speak(args.falar,s.pref("speed"),s.pref("volume"),s.pref("voice"))
         else:
             text=args.comando or "sistema"
             plan=core.plan(s,text)
-            if plan.tool=="stop":print(stop_desktop())
+            if plan.tool in ("stop","panel","dock","cat_only","hide"):
+                print(desktop_action("parar" if plan.tool=="stop" else plan.tool))
             else:
                 consent=core.confirmation(s,plan)
                 if consent and plan.tool=="remote":

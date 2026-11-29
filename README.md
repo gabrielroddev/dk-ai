@@ -1,8 +1,18 @@
 # DK AI
 
-Assistente pessoal em português para Linux Mint, com interface GTK 3, mascote felino, voz offline e comandos locais. Primeira versão funcional, 0.1.0.
+Assistente pessoal em português para Linux Mint, com interface GTK 3, mascote felino, voz offline e comandos locais. Versão 0.1.1.
 
 ![Painel inicial do DK AI](docs/inicio.png)
+
+![Barra compacta](docs/barra.png)
+
+## Barra e comandos de voz
+
+O DK abre em uma barra centralizada no topo do monitor principal no X11. Clique em **Microfone** para habilitar a escuta local. Com ela ativa, diga **abra**, **minimize**, **apenas o mascote** ou **barra compacta**. Para perguntas livres, use **Ei DK** antes do pedido. Clique duas vezes no gato para voltar ao painel. Com tudo minimizado, também é possível reabrir pelo menu do Mint.
+
+**Parar** na barra e **Parar tudo** no painel interrompem os trabalhos do DK, a fala e a escuta. O DK responde à hora e à data com o relógio local. A conversa com llama.cpp exibe a resposta durante a geração. Para perguntas que exigem outro modelo, o painel Modelos permite usar um provedor remoto com confirmação por mensagem.
+
+A voz neural brasileira Faber usa o Piper local. Em uma nova instalação, execute `bash scripts/instalar-faber.sh` e selecione **Configurações → Voz → Faber**. Sem o modelo instalado, o DK usa a voz eSpeak. [Modelo Faber](https://huggingface.co/rhasspy/piper-voices/tree/main/pt/pt_BR/faber/medium)
 
 ## Abrir
 
@@ -39,7 +49,7 @@ O complemento `./scripts/instalar-desktop-local.sh` instala ferramentas de OCR e
 
 ### Pacotes Debian
 
-Baixe e extraia o [instalador com os oito pacotes Debian](distribuicao/DK-AI-0.1.0-linux-mint.zip). Com os arquivos na mesma pasta, execute:
+Baixe e extraia o [instalador com os oito pacotes Debian](distribuicao/DK-AI-0.1.1-linux-mint.zip). Com os arquivos na mesma pasta, execute:
 
 ```sh
 bash instalar-deb.sh security .

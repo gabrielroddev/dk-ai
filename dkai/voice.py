@@ -97,6 +97,8 @@ def listen(wake=None):
                 emit("texto",phrase)
                 return
             command=wake_command(phrase,wake)
+            if command is None and phrase.lower().strip(" .,!?") in {"abra","minimize","apenas o mascote","só o mascote","parar tudo","pare tudo","barra compacta"}:
+                command=phrase
             if command=="": armed=time.monotonic()+8
             elif command is not None or time.monotonic()<armed:
                 emit("texto",command or phrase)

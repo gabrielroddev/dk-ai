@@ -1,5 +1,9 @@
 """Inferência sob demanda e consentimento por envio remoto."""
 import json
+import codecs
+import select
+import time
+from datetime import datetime
 import os
 import subprocess
 import tempfile
@@ -46,29 +50,56 @@ def secret(url, value=None):
     except Exception as err: raise ValueError("Não foi possível acessar o chaveiro da sessão.") from err
 
 def instructions(store):
-    return "Você é DK, um assistente em português brasileiro. Tom "+str(store.pref("tone"))[:80]+". Responda de forma breve. Você não executa ações pelo chat."
+    return f"O relógio local indica {datetime.now().astimezone():%d/%m/%Y %H:%M %Z}. Admita quando faltar informação atual. Você é DK, um assistente em português brasileiro. Tom "+str(store.pref("tone"))[:80]+". Responda de forma breve. Você não executa ações pelo chat."
 
 def assets(store):
     return Path(os.environ.get("DKAI_MODELS") or store.base/"modelos")
 
-def local(store,prompt,history=()):
+def completion(args, on_text):
+    decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+    pieces = []
+    deadline = time.monotonic() + 120
+    with subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL) as proc:
+        try:
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or not select.select([proc.stdout], [], [], remaining)[0]:
+                    raise ValueError("O modelo local excedeu o tempo disponível.")
+                data = os.read(proc.stdout.fileno(), 4096)
+                part = decoder.decode(data, final=not data)
+                if part:
+                    pieces.append(part)
+                    if on_text:
+                        on_text(part)
+                if not data:
+                    break
+            if proc.wait(timeout=max(.1,deadline-time.monotonic())):
+                raise ValueError("O motor llama.cpp falhou durante a geração.")
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+    return "".join(pieces).replace("[end of text]", "").strip()
+
+def local(store,prompt,history=(),on_text=None):
     if store.pref("gamer"): raise ValueError("A IA está pausada pelo Modo Gamer.")
     previous=[m for m in history[-4:] if isinstance(m,dict) and m.get("role") in ("user","assistant") and isinstance(m.get("content"),str)]
     turns=[{"role":m["role"],"content":m["content"][:550]} for m in previous]
     turns.append({"role":"user","content":prompt[:4800]})
     base=assets(store)
-    if store.pref("provider")!="ollama" and (base/"llama"/"llama-completion").is_file() and (base/"qwen.gguf").is_file():
+    if store.pref("provider")!="ollama" and os.environ.get("DKAI_CHAT_SOCKET"):
+        from .local_session import reply
+        answer=reply(os.environ["DKAI_CHAT_SOCKET"],[{"role":"system","content":instructions(store)},*turns],on_text)
+    elif store.pref("provider")!="ollama" and (base/"llama"/"llama-completion").is_file() and (base/"qwen.gguf").is_file():
         esc=lambda s:s.replace("<|","< |")
         msg="<|im_start|>system\n"+esc(instructions(store))+"<|im_end|>\n"
         for turn in turns:msg+="<|im_start|>"+turn["role"]+"\n"+esc(turn["content"])+"<|im_end|>\n"
         msg+="<|im_start|>assistant\n"
         with tempfile.NamedTemporaryFile("w",encoding="utf-8") as f:
             f.write(msg); f.flush()
-            p=subprocess.run([str(base/"llama"/"llama-completion"),"-m",str(base/"qwen.gguf"),"-f",f.name,
+            answer=completion([str(base/"llama"/"llama-completion"),"-m",str(base/"qwen.gguf"),"-f",f.name,
                 "-t","3","-c","2048","-n","220","--temp","0.2","--no-warmup","--no-display-prompt","-no-cnv"],
-                stdin=subprocess.DEVNULL,capture_output=True,timeout=120)
-        if p.returncode: raise ValueError("O motor llama.cpp falhou ao carregar ou executar o modelo.")
-        answer=p.stdout.decode(errors="replace").replace("[end of text]","").strip()
+                on_text)
     else:
         data=post("http://127.0.0.1:11434/api/chat",{"model":store.pref("model"),"messages":[
             {"role":"system","content":instructions(store)},*turns],

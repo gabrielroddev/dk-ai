@@ -15,6 +15,12 @@ class Plan:
 
 # Correspondência integral evita que uma instrução dentro de um texto acione outra ferramenta.
 FIXED={
+    "clock":("hora","horas","horario","que horas sao","que horas sao agora","qual a hora","qual a hora agora","qual o horario","qual o horario agora","me diga as horas","me diga a hora","que hora e","hora atual","qual a hora atual"),
+    "date":("data","qual a data de hoje","que dia e hoje","qual e a data de hoje","que dia da semana e hoje","data de hoje"),
+    "panel":("abra","abrir","abra o painel","abrir painel","abra a bandeja"),
+    "hide":("minimize","minimizar","esconda","esconder painel"),
+    "cat_only":("apenas o mascote","so o mascote","somente o mascote","modo mascote"),
+    "dock":("barra compacta","mostrar barra","voltar a barra"),
     "suspend":("suspender computador",),"reboot":("reiniciar computador",),"shutdown":("desligar computador",),
     "report":("gerar relatorio de seguranca",),
     "ram":("ram","quanto de memoria ram estou utilizando","uso de memoria","quanto de memoria estou usando"),
@@ -29,7 +35,7 @@ FIXED={
     "zomboid":("prepare meu computador para jogar project zomboid",),
     "gamer_off":("sair do modo gamer","desativar modo gamer"),"gamer_status":("estado gamer",),
     "silent":("fique em modo silencioso","modo silencioso"),"audible":("sair do modo silencioso",),
-    "stop":("pare tudo que estiver executando","pare tudo","cancelar","pare"),
+    "stop":("pare tudo que estiver executando","pare tudo","cancelar","pare","parar tudo","parar"),
     "screen":("o que esta aparecendo na minha tela","ler tela"),"undo":("desfazer organizacao",),
     "updates":("atualizacoes",),"lock":("bloquear tela",),"windows":("listar janelas",),
     "help":("ajuda","comandos"),"organize":("organize esta pasta",),
@@ -74,7 +80,7 @@ def plan(store,request):
     s=unicodedata.normalize("NFC",request.strip())
     s=re.sub(r"^(?:ei[\s,]+)?dk\b[\s,!:.-]*","",s,flags=re.I).strip()
     flat=norm(s)
-    key=flat.rstrip(".?! ").strip()
+    key=re.sub(r"^(?:por favor[, ]+|voce (?:pode|sabe) (?:me dizer )?)|[, ]+por favor$", "", flat.rstrip(".?! ").strip()).strip()
     if key in INDEX: return Plan(INDEX[key])
     if key in extensions.mapping(store): return Plan(extensions.mapping(store)[key])
     if re.fullmatch(r"quando eu ligar o computador,? abra meus programas de trabalho e mostre minhas tarefas do dia[.!]?",flat):
@@ -83,6 +89,8 @@ def plan(store,request):
         for prefix in prefixes:
             m=re.match(re.escape(prefix)+r"(?:\s*:\s*|\s+)",flat)
             if m: return Plan(tool,s[m.end():].strip())
+    if store.pref("cloud_chat") and not store.pref("offline") and not store.pref("gamer"):
+        return Plan("remote",s)
     return Plan("local",s)
 
 def confirmation(store,p):
@@ -95,7 +103,7 @@ def confirmation(store,p):
 
 class Consent(ValueError): pass
 
-def execute(store,request,approved=False,history=()):
+def execute(store,request,approved=False,history=(),on_text=None):
     p=plan(store,request)
     try:
         if reason:=confirmation(store,p):
@@ -105,7 +113,7 @@ def execute(store,request,approved=False,history=()):
             if store.pref("disabled_"+name): raise ValueError("Módulo desativado em Módulos.")
             try: module=importlib.import_module(".modules."+name,__package__)
             except ModuleNotFoundError: raise ValueError("Instale o módulo "+name+".") from None
-        result=perform(store,p,module,history)
+        result=perform(store,p,module,history,on_text)
     except Consent:
         store.activity(p.tool,"aguarda confirmação")
         raise
@@ -115,8 +123,13 @@ def execute(store,request,approved=False,history=()):
     store.activity(p.tool,"concluído")
     return result
 
-def perform(s,p,m,history=()):
+def perform(s,p,m,history=(),on_text=None):
     t,a=p.tool,p.arg
+    if t in ("clock","date"):
+        from .clockinfo import clock_text
+        return clock_text(t)
+    if t in ("panel","hide","cat_only","dock"):
+        raise ValueError("Use este comando na interface do DK.")
     if t in ("reboot","shutdown","suspend"):
         from .power import request
         return request(t)
@@ -193,5 +206,5 @@ def perform(s,p,m,history=()):
         return m.explain(s,a)
     if t=="git": return m.git_status(s,a)
     if t=="remote": return models.remote(s,a)
-    if t=="local": return models.local(s,a,history)
+    if t=="local": return models.local(s,a,history,on_text)
     raise ValueError("Ferramenta desconhecida.")

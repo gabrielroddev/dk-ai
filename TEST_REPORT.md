@@ -45,3 +45,9 @@ DKAI_TEST_GUI=1 xvfb-run -a dbus-run-session -- python3 -m unittest discover -s 
 ```
 
 As métricas e os resultados por modelo estão em [desempenho](docs/DESEMPENHO.md).
+
+## Atualização 0.1.1
+
+No Mint 22.3 com XFCE/X11, a suíte passou a cobrir hora e data, confirmação de nuvem para perguntas livres, saída progressiva, alternância entre as quatro apresentações e cancelamento de uma árvore de processos. O teste de parada conferiu o encerramento do filho e descartou um evento tardio. A Faber gerou áudio pt-BR de 2,36 segundos a 22.050 Hz. A atualização foi reaplicada e preservou os dados SQLite.
+
+No i3-6100U, a consulta da hora levou 14 ms dentro do núcleo. Com o Qwen local de 1,5B e duas perguntas diferentes, o primeiro trecho apareceu em 10,87 s a frio e em 0,66 s na segunda pergunta. As respostas completas levaram respectivamente 12,52 s e 6,10 s. São medições pontuais. O servidor de conversa usa um socket Unix privado, encerra ao parar o DK e libera o modelo após 45 segundos de inatividade.

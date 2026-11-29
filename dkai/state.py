@@ -6,7 +6,7 @@ from pathlib import Path
 from datetime import datetime
 
 DEFAULTS = {
-    "name": "", "theme": "claro", "silent": False, "tts": False, "speed": 0,
+    "name": "", "theme": "claro", "silent": False, "tts": True, "voice": "Faber", "cloud_chat": False, "wake_start": False, "speed": 0,
     "volume": 80, "wake": "ei dk", "animations": True, "above": False, "size": 140,
     "gamer": False, "provider": "local", "model": "qwen2.5:0.5b",
     "endpoint": "https://api.openai.com/v1", "remote_model": "", "tone": "amigável e objetivo",

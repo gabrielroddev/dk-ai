@@ -50,10 +50,10 @@ def model(tmp,dest,cache,version):
     with tarfile.open(obtain("llama.tar.gz",tmp,cache)) as archive:
         for member in archive:
             name=Path(member.name).name
-            if not(name in ("llama-completion","LICENSE") or (name.startswith("lib") and ".so" in name and "rpc" not in name)):continue
+            if not(name in ("llama-completion","llama-server","LICENSE") or (name.startswith("lib") and ".so" in name and "rpc" not in name)):continue
             if member.isfile():
                 with archive.extractfile(member) as r,(lib/name).open("wb") as w:shutil.copyfileobj(r,w)
-                if name=="llama-completion":(lib/name).chmod(0o700)
+                if name in ("llama-completion","llama-server"):(lib/name).chmod(0o700)
             elif member.issym() and member.linkname==Path(member.linkname).name:
                 (lib/name).symlink_to(member.linkname)
     (dest/"versao.txt").write_text("Qwen2.5-"+version+"-Instruct Q4_K_M · llama.cpp b7830\n")

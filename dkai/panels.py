@@ -74,12 +74,12 @@ def render(ui,page):
         pane=css(box(False,12),"hero");pack(ui.view,pane)
         text=pack(pane,box(gap=8),True);text.set_valign(Gtk.Align.CENTER)
         pack(text,label("Olá"+(", "+s.pref("name") if s.pref("name") else "")+".","title"))
-        pack(text,label("O que vamos fazer hoje?","heading"))
+        pack(text,label("Em que posso ajudar?","heading"))
         pack(text,label("Conversa local  •  "+("Modo Gamer" if s.pref("gamer") else "Linux Mint"),"muted"))
         cat=Cat(172);pack(pane,cat);ui.cats.append(cat)
         pane=card("Ações rápidas")
         line=row(pane)
-        action(line,"Ver uso de RAM","ram");action(line,"Abrir editor","abrir editor");btn(line,"Criar lembrete",lambda:compose(ui,"lembre-me de "))
+        action(line,"Hora local","que horas são");action(line,"Ver uso de RAM","ram");action(line,"Abrir editor","abrir editor");btn(line,"Criar lembrete",lambda:compose(ui,"lembre-me de "))
         pane=card("Próximas tarefas")
         pending=[r for r in s.items("tarefa") if not r["done"]][:3]
         pack(pane,label(productivity.listing(pending) if pending else "Sua agenda está livre.","muted"))
@@ -165,6 +165,7 @@ def render(ui,page):
         edit(p,"Modelo Ollama","model")
         p=card("Provedor remoto","Use «nuvem» antes da mensagem para revisar o destino e autorizar o envio.")
         toggle(p,"Modo offline","offline")
+        toggle(p,"Usar este provedor para perguntas livres (com confirmação)","cloud_chat")
         select(p,"Preencher endereço",list(models.SOURCES),"",lambda v:(s.set("endpoint",models.SOURCES[v]),ui.show(page)))
         edit(p,"Endpoint compatível com OpenAI","endpoint");edit(p,"Modelo remoto","remote_model");edit(p,"Chave no chaveiro","api_key",True)
     elif page=="Permissões":
@@ -192,8 +193,10 @@ def render(ui,page):
         toggle(p,"Abrir no login",None,set_autostart,autostart_path().is_file())
         toggle(p,"Mostrar lembretes","notify")
         p=card("Voz local","Ctrl + Espaço inicia o microfone nesta janela. Esc interrompe a escuta, a fala e o trabalho ativo.")
+        select(p,"Voz",["Faber","eSpeak NG"],s.pref("voice"),lambda v:s.set("voice",v))
         toggle(p,"Ler respostas em voz alta","tts");toggle(p,"Modo silencioso","silent");toggle(p,"Salvar transcrições","transcripts")
         scale(p,"Velocidade","speed",-80,80);scale(p,"Volume da fala","volume",0,100);edit(p,"Palavra de ativação","wake")
+        toggle(p,"Ativar escuta de comandos ao abrir o DK","wake_start")
         line=row(p);btn(line,"Escutar ativação",lambda:ui.listen(True));btn(line,"Conversa contínua",lambda:ui.listen(False,True))
     elif page=="Atualizações":
         p=card("Atualizações disponíveis","Consulta o índice APT já presente neste computador.")

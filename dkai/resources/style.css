@@ -4,12 +4,12 @@ window, .page { background-color:#f9f9f5; color:#283c34; }
 .wordmark {font-size:25px;font-weight:800;color:#2e5045;}
 .nav {background:transparent; border:0; box-shadow:none; color:#41574c; padding:5px 10px; border-radius:8px;}
 .nav:hover,.nav.selected {background:#d8e4d8;color:#213e32;}
-.title {font-family:"DejaVu Serif",serif;font-size:31px;font-weight:bold;color:#29483e;}
+.title {font-family:"Inter","Ubuntu",sans-serif;font-size:31px;font-weight:bold;color:#29483e;}
 .heading {font-weight:bold;font-size:17px;color:#345549;}
 .muted {color:#53695f;font-size:13px;}
 .small {font-size:12px;}
 .card,.hero {background:#fffefa;border:1px solid #dedfd4;border-radius:14px;padding:14px;}
-.hero {background:#f5e7d5;border-color:#e3d2bd;padding:18px;}
+.hero {background-image:linear-gradient(120deg,#e5eee7,#faf0df);border-color:#cbdcd0;padding:22px;}
 .action {border-radius:8px;background:#fffefa;color:#314c3d;border:1px solid #cad7ca;padding:7px 12px;box-shadow:none;}
 .action:hover {background:#edf3ea;}
 .primary {background:#365e50;color:#fff;border-color:#365e50;}
@@ -24,3 +24,10 @@ entry {min-height:30px;}
 .dark .hero {background:#403b32;border-color:#5d5748;}
 .dark .heading,.dark .title,.dark .wordmark,.dark .muted {color:#d6e6d9;}
 .dark .primary {background:#416c56;color:white;}
+.dark .hero {background-image:linear-gradient(110deg,#293d34,#453e32);}
+.dock {background:#203a34;border:1px solid #496159;padding:5px 9px;}
+.dock-title {color:#e3f1df;font-weight:700;margin:0 7px;}
+.dock-button {background:#324c44;color:#fafcf7;border:0;border-radius:9px;padding:5px 9px;box-shadow:none;}
+.dock-button:hover {background:#456557;}
+expander title {padding:7px;color:#496356;}
+.dark expander title {color:#c7d9c9;}

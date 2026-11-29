@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dk-ai"
-version = "0.1.0"
+version = "0.1.1"
 description = "Assistente pessoal local para Linux Mint"
 requires-python = ">=3.10"
 dependencies = ["psutil>=5.9", "PyGObject>=3.42"]

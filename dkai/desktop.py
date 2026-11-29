@@ -57,12 +57,16 @@ class Desktop:
     def __init__(self,app,background=False):
         self.app=app
         self.s=Store()
+        from .local_session import LocalSession
+        self.engine=LocalSession();self.engine_timer=None
         self.jobs={}; self.timers={}; self.chat=[]; self.queue=[]; self.cats=[]; self.floating=None
         self.compact=None; self.tray=None; self.mic_mode=None; self.closing=False
+        self.view_mode="dock"; self.strip=None; self.progress_label=None
+        self.partial=""; self.resume_wake=False
         self.local_history=[];self.local_request=None
         self.last_state="sentar"; self.page="Início"; self.nav={}
         self.win=Gtk.ApplicationWindow(application=app,title="DK AI")
-        self.win.set_default_size(990,690); self.win.set_icon_from_file(str(ASSETS/"dk-ai.svg"))
+        self.win.set_default_size(940,650); self.win.set_icon_from_file(str(ASSETS/"dk-ai.svg"))
         self.win.connect("delete-event",self.on_delete)
         self.win.connect("key-press-event",self.key)
         style=Gtk.CssProvider(); style.load_from_path(str(ASSETS/"style.css"))
@@ -73,15 +77,19 @@ class Desktop:
         brand=box(False,5); brand.set_border_width(11); pack(sidebar,brand)
         pack(brand,Cat(48)); pack(brand,label("DK AI","wordmark"))
         links=box(gap=2); links.set_border_width(6); pack(sidebar,scroll(links),True)
+        extra=Gtk.Expander(label="Mais ferramentas"); extras=box(gap=2);extra.add(extras)
+        primary={"Início","Conversas","Tarefas e agenda","Memória","Mascote","Configurações"}
         for title,sym in PAGES:
             b=css(Gtk.Button(),"nav"); line=box(False,10); b.add(line)
-            pack(line,icon(sym)); pack(line,label(title)); pack(links,b)
+            pack(line,icon(sym)); pack(line,label(title)); pack(links if title in primary else extras,b)
             b.connect("clicked",lambda _,v=title:self.show(v)); self.nav[title]=b
+        pack(links,extra)
         stop=button("■   Parar tudo",self.stop); stop.set_margin_start(9); stop.set_margin_end(9); stop.set_margin_bottom(10)
         pack(sidebar,stop)
         main=css(box(gap=12),"page"); main.set_border_width(20); pack(shell,main,True)
         bar=box(False); pack(main,bar)
         self.heading=label("Início","title"); pack(bar,self.heading,True)
+        pack(bar,button("Só o gato",lambda:self.switch_view("cat_only")));pack(bar,button("Recolher",lambda:self.switch_view("dock")))
         self.indicator=label("Microfone desligado","muted"); pack(bar,self.indicator)
         self.view=box(gap=12); self.scroller=scroll(self.view); pack(main,self.scroller,True)
         composer=css(box(False,6),"composer"); pack(main,composer)
@@ -90,10 +98,11 @@ class Desktop:
         pack(composer,self.input,True); pack(composer,button("Falar",lambda:self.listen(False)))
         pack(composer,button("Enviar",self.enter,True))
         self.setup_tray(); self.theme(); self.show("Início")
-        self.win.show_all();self.input.grab_focus()
-        if background and self.tray is not None: self.win.hide()
+        self.build_strip()
+        self.switch_view("dock")
         self.tick_id=GLib.timeout_add(300,self.animate)
         self.due_id=GLib.timeout_add_seconds(5,self.reminders)
+        if self.s.pref("wake_start") and not self.s.pref("gamer"):self.listen(True)
         startup=self.s.pref("startup") or []
         self.queue=[{"editor":"abrir editor","steam":"abrir steam"}.get(x,x) for x in startup]
         if self.queue: GLib.idle_add(once(self.next_job))
@@ -119,8 +128,56 @@ class Desktop:
     def on_delete(self,*_):
         self.quit()
         return True
+    def build_strip(self):
+        self.strip=Gtk.Window(title="DK AI · Barra")
+        self.strip.set_application(self.app)
+        self.strip.set_decorated(False)
+        self.strip.set_resizable(False)
+        self.strip.set_keep_above(True)
+        self.strip.set_skip_taskbar_hint(True)
+        self.strip.connect("delete-event",lambda *_:(self.switch_view("hide"),True)[1])
+        self.strip.connect("key-press-event",self.key)
+        bar=css(box(False,5),"dock"); self.strip.add(bar)
+        badge=Gtk.Button(); badge.add(Cat(36)); badge.set_tooltip_text("Abrir painel completo")
+        badge.connect("clicked",lambda *_:self.present());pack(bar,css(badge,"dock-button"))
+        self.strip_status=label("DK AI","dock-title")
+        pack(bar,self.strip_status)
+        for title,desc,fn in [("Abrir","Abrir painel completo",self.present),
+                               ("Microfone","Ligar ou desligar escuta dos comandos",lambda:self.listen(True)),
+                               ("Parar","Interromper tarefas, voz e escuta",self.stop),
+                               ("−","Minimizar",lambda:self.switch_view("hide"))]:
+            b=button(title,fn);css(b,"dock-button");b.set_tooltip_text(desc);pack(bar,b)
+        self.strip.show_all();self.strip.hide()
+
+    def top_center(self,window):
+        display=window.get_display()
+        monitor=display.get_primary_monitor() or display.get_monitor(0)
+        if monitor:
+            area=monitor.get_workarea()
+            width=window.get_size()[0]
+            window.move(area.x+max(0,(area.width-width)//2),area.y+8)
+
+    def switch_view(self,mode):
+        self.view_mode=mode
+        if self.compact:self.compact.hide()
+        if mode!="cat_only" and self.floating:self.floating.hide()
+        if mode=="panel":
+            self.strip.hide();self.win.deiconify();self.win.show_all()
+            self.top_center(self.win);self.win.present();self.input.grab_focus()
+        elif mode=="dock":
+            self.win.hide();self.strip.show_all();self.top_center(self.strip)
+        elif mode=="cat_only":
+            self.win.hide();self.strip.hide()
+            if not self.floating:self.pet()
+            self.floating.show_all();self.floating.deiconify();self.top_center(self.floating)
+        else:
+            self.strip.hide()
+            if self.tray:self.win.hide()
+            else:
+                self.win.show();self.win.iconify()
+
     def present(self):
-        self.win.show_all(); self.win.present()
+        self.switch_view("panel")
     def key(self,win,event):
         if event.keyval==Gdk.KEY_Escape: self.stop(); return True
         if event.state & Gdk.ModifierType.CONTROL_MASK and event.keyval==Gdk.KEY_space:
@@ -145,9 +202,10 @@ class Desktop:
     def confirm(self,text):
         d=Gtk.MessageDialog(transient_for=self.win,modal=True,message_type=Gtk.MessageType.QUESTION,
             buttons=Gtk.ButtonsType.CANCEL,text="Permitir esta ação?")
-        d.format_secondary_text(text);d.add_button("Autorizar uma vez",Gtk.ResponseType.OK)
-        answer=d.run()==Gtk.ResponseType.OK; d.destroy()
-        return answer
+        d.format_secondary_text(text);d.add_button("Parar tudo",101);d.add_button("Autorizar uma vez",Gtk.ResponseType.OK)
+        answer=d.run(); d.destroy()
+        if answer==101:self.stop()
+        return answer==Gtk.ResponseType.OK
     def pick(self,title,folder=False,save=False):
         action=Gtk.FileChooserAction.SAVE if save else Gtk.FileChooserAction.SELECT_FOLDER if folder else Gtk.FileChooserAction.OPEN
         d=Gtk.FileChooserDialog(title=title,transient_for=self.win,action=action)
@@ -164,17 +222,24 @@ class Desktop:
     def call(self,fn):
         try: fn()
         except Exception as e:self.notice(str(e) or type(e).__name__)
-    def start(self,kind,payload,timeout):
+    def start(self,kind,payload,timeout,chat_socket=None):
         p=subprocess.Popen([sys.executable,"-m","dkai.worker"],cwd=ASSETS.parent.parent,stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,start_new_session=True)
+            stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,start_new_session=True,
+            env={**os.environ,**({"DKAI_CHAT_SOCKET":chat_socket} if chat_socket else {})})
         self.jobs[kind]=p
-        p.stdin.write(json.dumps(payload)+"\n");p.stdin.close()
         def read():
             try:
+                with p.stdin:
+                    try:
+                        p.stdin.write(json.dumps(payload)+"\n")
+                    except BrokenPipeError:
+                        return
                 for line in p.stdout:
                     try: obj=json.loads(line)
                     except ValueError: continue
                     GLib.idle_add(once(self.event,kind,p,obj))
+            except BrokenPipeError:
+                pass
             finally:
                 p.stdout.close(); code=p.wait()
                 GLib.idle_add(once(self.finished,kind,p,code))
@@ -182,30 +247,59 @@ class Desktop:
         if timeout:self.timers[kind]=GLib.timeout_add_seconds(timeout,once(self.expired,kind,p))
     def expired(self,kind,p):
         if self.jobs.get(kind) is p:
-            self.timers.pop(kind,None);self.kill(kind);self.notice("O trabalho excedeu o limite de tempo.")
+            self.timers.pop(kind,None);self.kill(kind)
+            if kind=="execute":self.unload()
+            self.notice("O trabalho excedeu o limite de tempo.")
     def kill(self,kind):
         if timer:=self.timers.pop(kind,None):GLib.source_remove(timer)
         p=self.jobs.pop(kind,None)
-        if p and p.poll() is None:
+        if p:
             try:os.killpg(p.pid,signal.SIGKILL)
             except ProcessLookupError:pass
         if kind=="listen":
-            self.mic_mode=None;self.indicator.set_text("Microfone desligado")
+            self.mic_mode=None;self.indicator.set_text("Microfone desligado");self.strip_status.set_text("DK AI")
+    def unload(self):
+        if self.engine_timer:
+            GLib.source_remove(self.engine_timer)
+            self.engine_timer=None
+        self.engine.close()
+
+    def release_idle(self):
+        self.engine_timer=None
+        self.engine.close()
+        return False
+
     def stop(self):
-        self.queue.clear();self.continuous=False
+        self.queue.clear();self.continuous=False;self.resume_wake=False
+        self.partial="";self.local_request=None;self.progress_label=None
         active=bool(self.jobs)
         for k in list(self.jobs):self.kill(k)
+        self.unload()
         self.last_state="sentar"; self.s.activity("parada","concluído")
+        self.strip_status.set_text("Parado");self.indicator.set_text("Parado · microfone desligado")
         self.notice("Trabalhos do DK interrompidos." if active else "Nenhum trabalho do DK em execução.")
     def submit(self,request):
         self.call(lambda:self._submit(request))
     def _submit(self,request):
         p=core.plan(self.s,request)
         if p.tool=="stop": self.stop(); return
+        if p.tool in ("panel","dock","cat_only","hide"):
+            self.switch_view(p.tool);return
+        if self.view_mode!="panel":
+            self.present()
+        if p.tool in ("clock","date","ram","calc"):
+            self.kill("speak")
+            self.append("Você",request)
+            answer=core.execute(self.s,request)
+            self.notice(answer);self.say_answer(answer)
+            if "execute" in self.jobs:
+                self.progress_label=label(self.partial or "Preparando resposta…","muted")
+                pack(self.view,self.progress_label);self.progress_label.show()
+            return
         if p.tool in ("silent","gamer_on","zomboid","gamer_off"):
             self.kill("speak")
             if p.tool in ("gamer_on","zomboid"):
-                self.kill("execute");self.kill("listen");self.queue.clear()
+                self.kill("execute");self.kill("listen");self.queue.clear();self.unload()
         if "execute" in self.jobs:
             self.indicator.set_text("Pedido em andamento · Esc para parar");return
         if p.tool in ("explain","type") and not p.arg:
@@ -219,16 +313,29 @@ class Desktop:
         consent=core.confirmation(self.s,p)
         if consent and not self.confirm(consent+("\nFoque o editor nos próximos quatro segundos." if p.tool=="type" else "")):
             self.s.activity(p.tool,"recusado");return
+        self.kill("speak")
+        self.partial="";self.progress_label=None
         self.append("Você",request);self.show("Conversas");self.last_state="pensar"
+        self.progress_label=label("Preparando resposta…","muted")
+        pack(self.view,self.progress_label);self.progress_label.show()
         self.local_request=p.arg if p.tool=="local" else None
+        chat_socket=None
+        if self.local_request and self.s.pref("provider")!="ollama" and not self.s.pref("gamer"):
+            if self.engine_timer:GLib.source_remove(self.engine_timer);self.engine_timer=None
+            chat_socket=self.engine.prepare(models.assets(self.s))
         self.start("execute",{"op":"execute","text":request,"consent":consent,"history":self.local_history if self.local_request else [],
-                              "delay":4 if p.tool=="type" else 1 if p.tool=="screen" else 0},145)
+                              "delay":4 if p.tool=="type" else 1 if p.tool=="screen" else 0},145,chat_socket)
         if p.tool in ("type","screen"):self.win.iconify()
     def event(self,kind,p,obj):
         if self.jobs.get(kind) is not p:return
+        if "parte" in obj:
+            self.partial+=obj["parte"]
+            if self.progress_label and self.progress_label.get_parent():
+                self.progress_label.set_text(self.partial.replace("[end of text]","").strip() or "Preparando resposta…")
+            return
         if "erro" in obj:self.notice(obj["erro"]);self.last_state="preocupado";return
         if kind=="listen" and "mic" in obj:
-            self.indicator.set_text("●  Microfone ativo");self.last_state="escutar"
+            self.indicator.set_text("●  Microfone ativo");self.strip_status.set_text("● Ouvindo");self.last_state="escutar"
         if kind=="listen" and obj.get("texto"):
             text=obj["texto"]
             if self.s.pref("transcripts"):self.s.add("transcrição",text)
@@ -241,11 +348,26 @@ class Desktop:
                 self.local_history=(self.local_history+[{"role":"user","content":self.local_request},{"role":"assistant","content":obj["text"]}])[-4:]
                 self.local_request=None
             self.notice(obj["text"]);self.last_state="feliz"
-            if self.s.pref("tts") and not any(self.s.pref(k) for k in ("silent","gamer")) and self.mic_mode!="ativação":
-                self.kill("speak");self.start("speak",{"op":"speak","text":obj["text"]},205);self.last_state="falar"
+            self.say_answer(obj["text"])
+
+    def say_answer(self,answer):
+        if not self.s.pref("tts") or self.s.pref("silent") or self.s.pref("gamer"):
+            return
+        if self.mic_mode=="ativação":
+            self.resume_wake=True;self.kill("listen")
+        self.kill("speak");self.start("speak",{"op":"speak","text":answer},205)
+        self.last_state="falar"
     def finished(self,kind,p,code):
         if self.jobs.get(kind) is not p:return
-        self.kill(kind)
+        if timer:=self.timers.pop(kind,None):GLib.source_remove(timer)
+        self.jobs.pop(kind,None)
+        if kind=="listen":
+            self.mic_mode=None;self.strip_status.set_text("DK AI")
+        if kind=="speak" and self.resume_wake and not self.s.pref("gamer"):
+            self.resume_wake=False;self.listen(True)
+        if kind=="execute" and self.engine.process is not None:
+            if self.engine_timer:GLib.source_remove(self.engine_timer)
+            self.engine_timer=GLib.timeout_add_seconds(45,self.release_idle)
         if kind=="execute" and self.queue:self.next_job()
         if kind in ("speak","execute") and getattr(self,"continuous",False) and not self.jobs and not self.s.pref("gamer"):
             self.listen(False,True)
@@ -253,7 +375,8 @@ class Desktop:
     def next_job(self):
         if self.queue and "execute" not in self.jobs:self.submit(self.queue.pop(0))
     def listen(self,wake=False,continuous=False):
-        if "listen" in self.jobs:self.kill("listen");self.continuous=False;return
+        self.resume_wake=False
+        if "listen" in self.jobs:self.kill("listen");self.continuous=False;self.strip_status.set_text("DK AI");return
         if self.s.pref("gamer"):
             self.notice("O reconhecimento de voz está pausado pelo Modo Gamer.");return
         self.kill("speak");self.continuous=continuous
@@ -272,10 +395,10 @@ class Desktop:
             self.append("Lembrete",r["body"])
             n=Gio.Notification.new("DK AI · Lembrete");n.set_body(r["body"]);self.app.send_notification("lembrete-"+str(r["id"]),n)
             productivity.acknowledge(self.s,r["id"])
-            self.present();self.show("Conversas")
+            if self.view_mode=="panel":self.show("Conversas")
         return True
     def quick(self):
-        if self.compact:self.compact.present();return
+        if self.compact:self.compact.show_all();self.compact.present();return
         win=Gtk.Window(title="DK AI · Conversa rápida");self.compact=win
         win.set_transient_for(self.win);win.set_default_size(365,72);win.set_border_width(8)
         entry=Gtk.Entry();entry.set_placeholder_text("Seu pedido…");win.add(entry)
@@ -285,12 +408,20 @@ class Desktop:
     def pet(self):
         if self.floating:self.floating.destroy();return
         w=Gtk.Window(title="DK · Mascote");self.floating=w
-        w.set_decorated(False);w.set_keep_above(self.s.pref("above"));w.set_resizable(False)
-        area=Gtk.EventBox();cat=Cat(self.s.pref("size"));area.add(cat);w.add(area)
+        w.set_decorated(False);w.set_keep_above(self.s.pref("above") or self.view_mode=="cat_only");w.set_resizable(False)
+        w.set_app_paintable(True)
+        visual=w.get_screen().get_rgba_visual()
+        if visual:w.set_visual(visual)
+        from .mascot import frame
+        pix=frame("sentar",0,self.s.pref("size"))
+        surface=Gdk.cairo_surface_create_from_pixbuf(pix,1,None)
+        region=Gdk.cairo_region_create_from_surface(surface)
+        w.connect("realize",lambda win:win.shape_combine_region(region))
+        area=Gtk.EventBox();area.set_visible_window(False);cat=Cat(self.s.pref("size"));area.add(cat);w.add(area)
         area.set_tooltip_text("Arraste para mover. Clique duas vezes para conversar.")
         def press(widget,e):
             self.last_state="carinho"
-            if e.type==Gdk.EventType.DOUBLE_BUTTON_PRESS:self.quick()
+            if e.type==Gdk.EventType.DOUBLE_BUTTON_PRESS:self.present()
             elif e.button==1:w.begin_move_drag(1,int(e.x_root),int(e.y_root),e.time)
             elif e.button==3:w.iconify()
             return True
@@ -300,7 +431,9 @@ class Desktop:
             if cat in self.cats:self.cats.remove(cat)
         w.connect("destroy",clear);self.cats.append(cat);w.show_all()
     def quit(self):
-        self.closing=True;self.continuous=False
+        self.closing=True;self.continuous=False;self.resume_wake=False
+        self.unload()
+        if self.strip:self.strip.destroy()
         for k in list(self.jobs):self.kill(k)
         for i in (self.tick_id,self.due_id):GLib.source_remove(i)
         if self.floating:self.floating.destroy()

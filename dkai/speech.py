@@ -5,6 +5,8 @@ import shutil
 import subprocess
 import tempfile
 import wave
+import os
+from .state import data_dir
 
 def synth(text,target,rate=0,volume=80):
     name=C.util.find_library("espeak-ng")
@@ -29,9 +31,43 @@ def synth(text,target,rate=0,volume=80):
             lib.espeak_Synchronize()
     finally: lib.espeak_Terminate()
 
-def speak(text,rate,volume):
+def faber_args(rate, volume):
+    folder = data_dir() / "faber"
+    python = folder / "venv/bin/python"
+    model = folder / "faber.onnx"
+    if not python.is_file() or not model.is_file():
+        return None
+    return [str(python), "-m", "piper", "-m", str(model),
+            "--length-scale", str(175/max(80, min(300, 175+rate))),
+            "--volume", str(max(0, min(volume,100))/100)]
+
+def faber(text, target, rate, volume):
+    args = faber_args(rate,volume)
+    if not args:
+        return False
+    subprocess.run(args+["-f",str(target)], input=text[:3500], text=True, stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL, timeout=120, check=True,
+                   env={**os.environ, "OPENBLAS_NUM_THREADS":"1", "OMP_NUM_THREADS":"2"})
+    return True
+
+def speak(text,rate,volume,voice="eSpeak NG"):
     player=shutil.which("paplay") or shutil.which("aplay")
     if not player: raise ValueError("Reprodutor de áudio indisponível.")
+    args = faber_args(rate,volume) if voice=="Faber" else None
+    if args:
+        playback = ([player,"--raw","--rate=22050","--channels=1","--format=s16le","--latency-msec=80"]
+                    if player.endswith("paplay") else [player,"-q","-t","raw","-r","22050","-c","1","-f","S16_LE"])
+        with subprocess.Popen(playback,stdin=subprocess.PIPE,stderr=subprocess.DEVNULL) as sink:
+            try:
+                result = subprocess.run(args+["--output-raw"],input=text[:3500],text=True,
+                    stdout=sink.stdin,stderr=subprocess.DEVNULL,timeout=120,
+                    env={**os.environ,"OPENBLAS_NUM_THREADS":"1","OMP_NUM_THREADS":"2"})
+                sink.stdin.close()
+                if sink.wait(timeout=200) or result.returncode:
+                    raise ValueError("Falha na saída de voz. Confira o dispositivo de áudio do Mint.")
+            finally:
+                if sink.poll() is None:sink.kill()
+        return
     with tempfile.NamedTemporaryFile(suffix=".wav") as f:
         synth(text,f.name,rate,volume)
         p=subprocess.run([player,f.name],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=200)
