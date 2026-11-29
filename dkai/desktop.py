@@ -1,0 +1,316 @@
+"""Interface nativa GTK 3. O trabalho demorado roda fora do processo gráfico."""
+import json
+import os
+import signal
+import subprocess
+import sys
+import threading
+from datetime import datetime
+from pathlib import Path
+import gi
+gi.require_version("Gtk","3.0")
+gi.require_version("Gdk","3.0")
+from gi.repository import Gtk,Gdk,Gio,GLib
+from . import core,extensions,models,productivity,system
+from .mascot import ASSETS,Cat,STATES
+from .state import Store
+
+PAGES=[
+ ("Início","go-home-symbolic"),("Conversas","mail-message-new-symbolic"),("Mascote","face-smile-symbolic"),
+ ("Computador","computer-symbolic"),("Segurança","security-high-symbolic"),("Developer","utilities-terminal-symbolic"),
+ ("Gamer","applications-games-symbolic"),("Automações","system-run-symbolic"),("Tarefas e agenda","view-list-symbolic"),
+ ("Memória","document-save-symbolic"),("Modelos","preferences-system-symbolic"),("Permissões","changes-prevent-symbolic"),
+ ("Atividade","document-open-recent-symbolic"),("Configurações","emblem-system-symbolic"),
+ ("Atualizações","software-update-available-symbolic"),("Módulos","application-x-addon-symbolic")]
+def css(widget,*names):
+    for name in names: widget.get_style_context().add_class(name)
+    return widget
+def box(vertical=True, gap=8):
+    return Gtk.Box(orientation=Gtk.Orientation.VERTICAL if vertical else Gtk.Orientation.HORIZONTAL,spacing=gap)
+def label(text,style=None):
+    w=Gtk.Label(label=str(text),xalign=0)
+    w.set_line_wrap(True); w.set_selectable(True)
+    if style: css(w,style)
+    return w
+def pack(parent,child,expand=False):
+    parent.pack_start(child,expand,expand,0)
+    return child
+def button(text,callback,primary=False):
+    b=css(Gtk.Button.new_with_label(text),"action")
+    if primary: css(b,"primary")
+    b.connect("clicked",lambda btn:callback())
+    return b
+def scroll(child):
+    w=Gtk.ScrolledWindow()
+    w.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC)
+    w.add(child)
+    return w
+def icon(name):
+    return Gtk.Image.new_from_icon_name(name,Gtk.IconSize.MENU)
+def once(fn,*args):
+    def cb():
+        fn(*args)
+        return False
+    return cb
+
+class Desktop:
+    def __init__(self,app,background=False):
+        self.app=app
+        self.s=Store()
+        self.jobs={}; self.timers={}; self.chat=[]; self.queue=[]; self.cats=[]; self.floating=None
+        self.compact=None; self.tray=None; self.mic_mode=None; self.closing=False
+        self.last_state="sentar"; self.page="Início"; self.nav={}
+        self.win=Gtk.ApplicationWindow(application=app,title="DK AI")
+        self.win.set_default_size(990,690); self.win.set_icon_from_file(str(ASSETS/"dk-ai.svg"))
+        self.win.connect("delete-event",self.on_delete)
+        self.win.connect("key-press-event",self.key)
+        style=Gtk.CssProvider(); style.load_from_path(str(ASSETS/"style.css"))
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),style,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        shell=box(False,0); self.win.add(shell)
+        sidebar=css(box(gap=5),"sidebar"); sidebar.set_size_request(185,-1)
+        pack(shell,sidebar)
+        brand=box(False,5); brand.set_border_width(11); pack(sidebar,brand)
+        pack(brand,Cat(48)); pack(brand,label("DK AI","wordmark"))
+        links=box(gap=2); links.set_border_width(6); pack(sidebar,scroll(links),True)
+        for title,sym in PAGES:
+            b=css(Gtk.Button(),"nav"); line=box(False,10); b.add(line)
+            pack(line,icon(sym)); pack(line,label(title)); pack(links,b)
+            b.connect("clicked",lambda _,v=title:self.show(v)); self.nav[title]=b
+        stop=button("■   Parar tudo",self.stop); stop.set_margin_start(9); stop.set_margin_end(9); stop.set_margin_bottom(10)
+        pack(sidebar,stop)
+        main=css(box(gap=12),"page"); main.set_border_width(20); pack(shell,main,True)
+        bar=box(False); pack(main,bar)
+        self.heading=label("Início","title"); pack(bar,self.heading,True)
+        self.indicator=label("Microfone desligado","muted"); pack(bar,self.indicator)
+        self.view=box(gap=12); self.scroller=scroll(self.view); pack(main,self.scroller,True)
+        composer=css(box(False,6),"composer"); pack(main,composer)
+        self.input=Gtk.Entry(); self.input.set_placeholder_text("Escreva um pedido para o DK…")
+        self.input.set_max_length(12000); self.input.connect("activate",lambda e:self.enter())
+        pack(composer,self.input,True); pack(composer,button("Falar",lambda:self.listen(False)))
+        pack(composer,button("Enviar",self.enter,True))
+        self.setup_tray(); self.theme(); self.show("Início")
+        self.win.show_all()
+        if background and self.tray is not None: self.win.hide()
+        self.tick_id=GLib.timeout_add(300,self.animate)
+        self.due_id=GLib.timeout_add_seconds(5,self.reminders)
+        startup=self.s.pref("startup") or []
+        self.queue=[{"editor":"abrir editor","steam":"abrir steam"}.get(x,x) for x in startup]
+        if self.queue: GLib.idle_add(once(self.next_job))
+
+    def setup_tray(self):
+        try:
+            gi.require_version("AyatanaAppIndicator3","0.1")
+            from gi.repository import AyatanaAppIndicator3 as A
+            ind=A.Indicator.new("br-dkai","dk-ai",A.IndicatorCategory.APPLICATION_STATUS)
+            ind.set_icon_full(str(ASSETS/"dk-ai.svg"),"DK AI")
+            menu=Gtk.Menu()
+            for title,fn in [("Abrir DK AI",self.present),("Conversa rápida",self.quick),("Parar tudo",self.stop),("Sair",self.quit)]:
+                m=Gtk.MenuItem(label=title); m.connect("activate",lambda _,f=fn:f()); menu.append(m)
+            menu.show_all(); ind.set_menu(menu); ind.set_status(A.IndicatorStatus.ACTIVE)
+            # Só ocultar no login se há um host para o indicador.
+            bus=Gio.bus_get_sync(Gio.BusType.SESSION,None)
+            owner=bus.call_sync("org.freedesktop.DBus","/org/freedesktop/DBus","org.freedesktop.DBus","NameHasOwner",
+                GLib.Variant("(s)",("org.kde.StatusNotifierWatcher",)),None,0,1000,None).unpack()[0]
+            if owner: self.tray=ind
+            self.indicator_object=ind
+        except (ValueError,ImportError,GLib.Error): pass
+
+    def on_delete(self,*_):
+        self.quit()
+        return True
+    def present(self):
+        self.win.show_all(); self.win.present()
+    def key(self,win,event):
+        if event.keyval==Gdk.KEY_Escape: self.stop(); return True
+        if event.state & Gdk.ModifierType.CONTROL_MASK and event.keyval==Gdk.KEY_space:
+            self.listen(False); return True
+        return False
+    def theme(self):
+        dark=self.s.pref("theme")=="escuro"
+        ctx=self.win.get_style_context()
+        (ctx.add_class if dark else ctx.remove_class)("dark")
+        Gtk.Settings.get_default().set_property("gtk-application-prefer-dark-theme",dark)
+    def enter(self):
+        v=self.input.get_text().strip()
+        if v:
+            self.input.set_text("");self.submit(v)
+    def ask(self,title,initial="",secret=False):
+        d=Gtk.Dialog(title=title,transient_for=self.win,modal=True)
+        d.add_button("Cancelar",Gtk.ResponseType.CANCEL); d.add_button("Salvar",Gtk.ResponseType.OK)
+        e=Gtk.Entry(text=initial);e.set_visibility(not secret);e.set_width_chars(42);e.set_activates_default(True)
+        d.set_default_response(Gtk.ResponseType.OK);d.get_content_area().set_border_width(12);d.get_content_area().add(e)
+        d.show_all(); result=e.get_text() if d.run()==Gtk.ResponseType.OK else None; d.destroy()
+        return result
+    def confirm(self,text):
+        d=Gtk.MessageDialog(transient_for=self.win,modal=True,message_type=Gtk.MessageType.QUESTION,
+            buttons=Gtk.ButtonsType.CANCEL,text="Permitir esta ação?")
+        d.format_secondary_text(text);d.add_button("Autorizar uma vez",Gtk.ResponseType.OK)
+        answer=d.run()==Gtk.ResponseType.OK; d.destroy()
+        return answer
+    def pick(self,title,folder=False,save=False):
+        action=Gtk.FileChooserAction.SAVE if save else Gtk.FileChooserAction.SELECT_FOLDER if folder else Gtk.FileChooserAction.OPEN
+        d=Gtk.FileChooserDialog(title=title,transient_for=self.win,action=action)
+        d.add_button("Cancelar",Gtk.ResponseType.CANCEL); d.add_button("Selecionar",Gtk.ResponseType.OK)
+        if save: d.set_do_overwrite_confirmation(True)
+        p=d.get_filename() if d.run()==Gtk.ResponseType.OK else None
+        d.destroy()
+        return p
+    def notice(self,text):
+        self.append("DK",str(text))
+        self.show("Conversas")
+    def append(self,who,content):
+        self.chat.append((who,content)); self.chat=self.chat[-36:]
+    def call(self,fn):
+        try: fn()
+        except Exception as e:self.notice(str(e) or type(e).__name__)
+    def start(self,kind,payload,timeout):
+        p=subprocess.Popen([sys.executable,"-m","dkai.worker"],cwd=ASSETS.parent.parent,stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,start_new_session=True)
+        self.jobs[kind]=p
+        p.stdin.write(json.dumps(payload)+"\n");p.stdin.close()
+        def read():
+            try:
+                for line in p.stdout:
+                    try: obj=json.loads(line)
+                    except ValueError: continue
+                    GLib.idle_add(once(self.event,kind,p,obj))
+            finally:
+                p.stdout.close(); code=p.wait()
+                GLib.idle_add(once(self.finished,kind,p,code))
+        threading.Thread(target=read,daemon=True).start()
+        if timeout:self.timers[kind]=GLib.timeout_add_seconds(timeout,once(self.expired,kind,p))
+    def expired(self,kind,p):
+        if self.jobs.get(kind) is p:
+            self.timers.pop(kind,None);self.kill(kind);self.notice("O trabalho excedeu o limite de tempo.")
+    def kill(self,kind):
+        if timer:=self.timers.pop(kind,None):GLib.source_remove(timer)
+        p=self.jobs.pop(kind,None)
+        if p and p.poll() is None:
+            try:os.killpg(p.pid,signal.SIGKILL)
+            except ProcessLookupError:pass
+        if kind=="listen":
+            self.mic_mode=None;self.indicator.set_text("Microfone desligado")
+    def stop(self):
+        self.queue.clear();self.continuous=False
+        active=bool(self.jobs)
+        for k in list(self.jobs):self.kill(k)
+        self.last_state="sentar"; self.s.activity("parada","concluído")
+        self.notice("Trabalhos do DK interrompidos." if active else "Nenhum trabalho do DK em execução.")
+    def submit(self,request):
+        self.call(lambda:self._submit(request))
+    def _submit(self,request):
+        p=core.plan(self.s,request)
+        if p.tool=="stop": self.stop(); return
+        if p.tool in ("silent","gamer_on","zomboid","gamer_off"):
+            self.kill("speak")
+            if p.tool in ("gamer_on","zomboid"):
+                self.kill("execute");self.kill("listen");self.queue.clear()
+        if "execute" in self.jobs:
+            self.indicator.set_text("Pedido em andamento · Esc para parar");return
+        if p.tool in ("explain","type") and not p.arg:
+            v=self.pick("Selecione o código") if p.tool=="explain" else self.ask("Qual texto devo digitar?")
+            if not v:return
+            return self._submit(("explique código " if p.tool=="explain" else "digite: ")+v)
+        if p.tool=="organize" and not p.arg:
+            v=self.pick("Escolha a pasta para organizar",True)
+            if not v:return
+            return self._submit("organizar pasta "+v)
+        consent=core.confirmation(self.s,p)
+        if consent and not self.confirm(consent+("\nFoque o editor nos próximos quatro segundos." if p.tool=="type" else "")):
+            self.s.activity(p.tool,"recusado");return
+        self.append("Você",request);self.show("Conversas");self.last_state="pensar"
+        self.start("execute",{"op":"execute","text":request,"consent":consent,
+                              "delay":4 if p.tool=="type" else 1 if p.tool=="screen" else 0},145)
+        if p.tool in ("type","screen"):self.win.iconify()
+    def event(self,kind,p,obj):
+        if self.jobs.get(kind) is not p:return
+        if "erro" in obj:self.notice(obj["erro"]);self.last_state="preocupado";return
+        if kind=="listen" and "mic" in obj:
+            self.indicator.set_text("●  Microfone ativo");self.last_state="escutar"
+        if kind=="listen" and obj.get("texto"):
+            text=obj["texto"]
+            if self.s.pref("transcripts"):self.s.add("transcrição",text)
+            if self.mic_mode=="contínua":
+                # A confirmação e o sintetizador ocorrem com a escuta suspensa.
+                self.kill("listen")
+            self.submit(text)
+        if kind=="execute" and "text" in obj:
+            self.notice(obj["text"]);self.last_state="feliz"
+            if self.s.pref("tts") and not any(self.s.pref(k) for k in ("silent","gamer")) and self.mic_mode!="ativação":
+                self.kill("speak");self.start("speak",{"op":"speak","text":obj["text"]},205);self.last_state="falar"
+    def finished(self,kind,p,code):
+        if self.jobs.get(kind) is not p:return
+        self.kill(kind)
+        if kind=="execute" and self.queue:self.next_job()
+        if kind in ("speak","execute") and getattr(self,"continuous",False) and not self.jobs and not self.s.pref("gamer"):
+            self.listen(False,True)
+        if "listen" not in self.jobs:self.indicator.set_text("Microfone desligado")
+    def next_job(self):
+        if self.queue and "execute" not in self.jobs:self.submit(self.queue.pop(0))
+    def listen(self,wake=False,continuous=False):
+        if "listen" in self.jobs:self.kill("listen");self.continuous=False;return
+        self.kill("speak");self.continuous=continuous
+        self.mic_mode="ativação" if wake else "contínua" if continuous else "manual"
+        self.indicator.set_text("Abrindo microfone…")
+        self.start("listen",{"op":"listen","wake":self.s.pref("wake") if wake else None},0 if wake else 28)
+    def animate(self):
+        animate=self.s.pref("animations") and not self.s.pref("gamer")
+        for cat in self.cats:
+            if cat.get_mapped() and (animate or cat.phase or cat.state!=self.last_state):
+                cat.state=self.last_state;cat.tick(animate)
+        return True
+    def reminders(self):
+        if self.s.pref("gamer") or self.s.pref("silent") or not self.s.pref("notify"):return True
+        for r in productivity.due_items(self.s):
+            self.append("Lembrete",r["body"])
+            n=Gio.Notification.new("DK AI · Lembrete");n.set_body(r["body"]);self.app.send_notification("lembrete-"+str(r["id"]),n)
+            productivity.acknowledge(self.s,r["id"])
+            self.present();self.show("Conversas")
+        return True
+    def quick(self):
+        if self.compact:self.compact.present();return
+        win=Gtk.Window(title="DK AI · Conversa rápida");self.compact=win
+        win.set_transient_for(self.win);win.set_default_size(365,72);win.set_border_width(8)
+        entry=Gtk.Entry();entry.set_placeholder_text("Seu pedido…");win.add(entry)
+        def send(e):
+            v=e.get_text();win.destroy();self.present();self.submit(v)
+        entry.connect("activate",send);win.connect("destroy",lambda *_:setattr(self,"compact",None));win.show_all()
+    def pet(self):
+        if self.floating:self.floating.destroy();return
+        w=Gtk.Window(title="DK · Mascote");self.floating=w
+        w.set_decorated(False);w.set_keep_above(self.s.pref("above"));w.set_resizable(False)
+        area=Gtk.EventBox();cat=Cat(self.s.pref("size"));area.add(cat);w.add(area)
+        area.set_tooltip_text("Arraste para mover. Clique duas vezes para conversar.")
+        def press(widget,e):
+            self.last_state="carinho"
+            if e.type==Gdk.EventType.DOUBLE_BUTTON_PRESS:self.quick()
+            elif e.button==1:w.begin_move_drag(1,int(e.x_root),int(e.y_root),e.time)
+            elif e.button==3:w.iconify()
+            return True
+        area.connect("button-press-event",press)
+        def clear(*_):
+            self.floating=None
+            if cat in self.cats:self.cats.remove(cat)
+        w.connect("destroy",clear);self.cats.append(cat);w.show_all()
+    def quit(self):
+        self.closing=True;self.continuous=False
+        for k in list(self.jobs):self.kill(k)
+        for i in (self.tick_id,self.due_id):GLib.source_remove(i)
+        if self.floating:self.floating.destroy()
+        if self.compact:self.compact.destroy()
+        self.s.close();self.win.destroy();self.app.quit()
+    def show(self,title):
+        if self.closing:return
+        self.page=title;self.heading.set_text(title)
+        for k,b in self.nav.items():
+            ctx=b.get_style_context()
+            (ctx.add_class if k==title else ctx.remove_class)("selected")
+        for w in self.view.get_children():w.destroy()
+        self.cats=[c for c in self.cats if c.get_parent() is not None and c.get_toplevel() is self.floating]
+        from .panels import render
+        self.call(lambda:render(self,title)) if title!="Conversas" else render(self,title)
+        self.view.show_all()
+        if title=="Conversas":
+            adj=self.scroller.get_vadjustment()
+            GLib.idle_add(once(lambda:adj.set_value(adj.get_upper()-adj.get_page_size())))
+        else:self.scroller.get_vadjustment().set_value(0)

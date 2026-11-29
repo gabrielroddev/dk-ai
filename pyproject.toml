@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dk-ai"
+version = "0.1.0"
+description = "Assistente pessoal local para Linux Mint"
+requires-python = ">=3.10"
+dependencies = ["psutil>=5.9", "PyGObject>=3.42"]
+[project.scripts]
+dk-ai = "dkai.__main__:main"
+[tool.setuptools]
+packages = ["dkai", "dkai.modules", "dkai.resources"]
+[tool.setuptools.package-data]
+"dkai.resources" = ["*.svg", "*.css"]

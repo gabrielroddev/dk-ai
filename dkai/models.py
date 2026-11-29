@@ -1,0 +1,86 @@
+"""Inferência sob demanda e consentimento por envio remoto."""
+import json
+import os
+import subprocess
+import tempfile
+import urllib.error
+import urllib.request
+from pathlib import Path
+from urllib.parse import urlsplit
+
+SOURCES = {"OpenAI":"https://api.openai.com/v1","OpenRouter":"https://openrouter.ai/api/v1",
+           "Groq":"https://api.groq.com/openai/v1","Gemini":"https://generativelanguage.googleapis.com/v1beta/openai"}
+
+def endpoint(url):
+    p=urlsplit(url)
+    if p.scheme!="https" or not p.hostname or p.username or p.password or p.query or p.fragment:
+        raise ValueError("Use uma URL HTTPS sem credenciais, consulta ou fragmento.")
+    return url.rstrip("/")
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*args): return None
+
+def post(url,body,token=None):
+    headers={"Content-Type":"application/json"}
+    if token: headers["Authorization"]="Bearer "+token
+    req=urllib.request.Request(url,data=json.dumps(body).encode(),headers=headers,method="POST")
+    opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+    try:
+        with opener.open(req,timeout=85) as r:
+            raw=r.read(1_048_577)
+        if len(raw)>1_048_576: raise ValueError("Resposta grande demais.")
+        return json.loads(raw)
+    except urllib.error.HTTPError as e: raise ValueError(f"O serviço respondeu HTTP {e.code}.") from None
+    except urllib.error.URLError: raise ValueError("Serviço de IA inacessível. Confira o motor, o endereço e a conectividade.") from None
+
+def secret(url, value=None):
+    try:
+        import gi
+        gi.require_version("Secret","1")
+        from gi.repository import Secret
+        schema=Secret.Schema.new("br.dkai.Provedor",Secret.SchemaFlags.NONE,{"endpoint":Secret.SchemaAttributeType.STRING})
+        attrs={"endpoint":endpoint(url)}
+        if value is None: return Secret.password_lookup_sync(schema,attrs,None)
+        if not value: return Secret.password_clear_sync(schema,attrs,None)
+        return Secret.password_store_sync(schema,attrs,Secret.COLLECTION_DEFAULT,"DK AI · "+urlsplit(url).hostname,value,None)
+    except Exception as err: raise ValueError("Não foi possível acessar o chaveiro da sessão.") from err
+
+def instructions(store):
+    return "Você é DK, um assistente em português brasileiro. Tom "+str(store.pref("tone"))[:80]+". Responda de forma breve. Você não executa ações pelo chat."
+
+def assets(store):
+    return Path(os.environ.get("DKAI_MODELS") or store.base/"modelos")
+
+def local(store,prompt):
+    if store.pref("gamer"): raise ValueError("A IA está pausada pelo Modo Gamer.")
+    base=assets(store)
+    if store.pref("provider")!="ollama" and (base/"llama"/"llama-completion").is_file() and (base/"qwen.gguf").is_file():
+        esc=lambda s:s.replace("<|","< |")
+        msg="<|im_start|>system\n"+esc(instructions(store))+"<|im_end|>\n<|im_start|>user\n"+esc(prompt[:6500])+"<|im_end|>\n<|im_start|>assistant\n"
+        with tempfile.NamedTemporaryFile("w",encoding="utf-8") as f:
+            f.write(msg); f.flush()
+            p=subprocess.run([str(base/"llama"/"llama-completion"),"-m",str(base/"qwen.gguf"),"-f",f.name,
+                "-t","3","-c","2048","-n","220","--temp","0.2","--no-warmup","--no-display-prompt","-no-cnv"],
+                stdin=subprocess.DEVNULL,capture_output=True,timeout=120)
+        if p.returncode: raise ValueError("O motor llama.cpp falhou ao carregar ou executar o modelo.")
+        answer=p.stdout.decode(errors="replace").replace("[end of text]","").strip()
+    else:
+        data=post("http://127.0.0.1:11434/api/chat",{"model":store.pref("model"),"messages":[
+            {"role":"system","content":instructions(store)},{"role":"user","content":prompt[:6500]}],
+            "stream":False,"keep_alive":0,"options":{"num_ctx":2048,"num_predict":220,"num_thread":3}})
+        answer=data["message"]["content"]
+    if not isinstance(answer,str) or not answer.strip(): raise ValueError("Modelo retornou uma resposta vazia.")
+    return answer.strip()
+
+def remote(store,prompt):
+    if store.pref("offline") or store.pref("gamer"): raise ValueError("Nuvem pausada nas preferências.")
+    url=endpoint(store.pref("endpoint"))
+    model=store.pref("remote_model").strip()
+    if not model: raise ValueError("Informe o identificador do modelo remoto.")
+    token=secret(url)
+    if not token: raise ValueError("Cadastre a chave do provedor no chaveiro.")
+    data=post(url+"/chat/completions",{"model":model,"messages":[
+        {"role":"system","content":instructions(store)},{"role":"user","content":prompt[:6500]}]},token)
+    msg=data["choices"][0]["message"]["content"]
+    if not isinstance(msg,str) or not msg.strip(): raise ValueError("Resposta vazia do provedor.")
+    return msg[:16000]

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=DK AI
+Comment=Assistente pessoal local para Linux
+Exec=dk-ai
+Icon=dk-ai
+Terminal=false
+Categories=Utility;Office;
+StartupNotify=true
+Keywords=assistente;voz;tarefas;gato;

@@ -1,0 +1,26 @@
+window, .page { background-color:#f9f9f5; color:#283c34; }
+* {font-family:"Inter","Ubuntu","DejaVu Sans",sans-serif;font-size:14px;}
+.sidebar {background:#edf1e9; border-right:1px solid #d8dfd4;}
+.wordmark {font-size:25px;font-weight:800;color:#2e5045;}
+.nav {background:transparent; border:0; box-shadow:none; color:#41574c; padding:5px 10px; border-radius:8px;}
+.nav:hover,.nav.selected {background:#d8e4d8;color:#213e32;}
+.title {font-family:"DejaVu Serif",serif;font-size:31px;font-weight:bold;color:#29483e;}
+.heading {font-weight:bold;font-size:17px;color:#345549;}
+.muted {color:#53695f;font-size:13px;}
+.small {font-size:12px;}
+.card,.hero {background:#fffefa;border:1px solid #dedfd4;border-radius:14px;padding:14px;}
+.hero {background:#f5e7d5;border-color:#e3d2bd;padding:18px;}
+.action {border-radius:8px;background:#fffefa;color:#314c3d;border:1px solid #cad7ca;padding:7px 12px;box-shadow:none;}
+.action:hover {background:#edf3ea;}
+.primary {background:#365e50;color:#fff;border-color:#365e50;}
+.primary:hover {background:#294c41;color:#fff;}
+.composer {padding:9px;border:1px solid #bdcbbd; border-radius:12px;background:#fffefa;}
+entry {min-height:30px;}
+.composer entry {background:transparent;border:0;box-shadow:none;}
+.dark,.dark .page {background:#202924;color:#e5eee5;}
+.dark .sidebar,.dark .nav {background:#27372f;color:#e1e9df;border-color:#3a4d40;}
+.dark .nav.selected,.dark .nav:hover {background:#394d40;}
+.dark .card,.dark .composer,.dark .action {background:#2b3930;color:#e0eae1;border-color:#4d6052;}
+.dark .hero {background:#403b32;border-color:#5d5748;}
+.dark .heading,.dark .title,.dark .wordmark,.dark .muted {color:#d6e6d9;}
+.dark .primary {background:#416c56;color:white;}

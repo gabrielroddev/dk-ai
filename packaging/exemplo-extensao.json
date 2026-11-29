@@ -1,0 +1,1 @@
+{"name":"resumo-do-pc","version":"1.0","description":"Exibe os recursos do computador.","command":"resumo do pc","tool":"monitor","dependencies":["psutil"],"permissions":["leitura de métricas locais"],"settings":{}}

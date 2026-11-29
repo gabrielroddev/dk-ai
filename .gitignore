@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+*.sqlite*
+*.gguf
+*.wav
+*.deb
+*.zip
+*.tar.gz
+.env*
+.venv/
+build/
+dist/
+*.egg-info/
