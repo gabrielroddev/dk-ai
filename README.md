@@ -1,0 +1,62 @@
+# DK AI
+
+Assistente pessoal em português para Linux Mint, com interface GTK 3, mascote felino, voz offline e comandos locais. Primeira versão funcional, 0.1.0.
+
+![Painel inicial do DK AI](docs/inicio.png)
+
+## Abrir
+
+Procure **DK AI** no menu de aplicativos ou execute `dk-ai`. Peça **quanto de memória RAM estou utilizando?**, **calcule 12*4**, **lembre-me de revisar o projeto amanhã às 9h30** ou **ajuda**. O botão **Falar** escuta um pedido. **Esc** interrompe o trabalho da interface, a escuta e a fala. Em **Configurações**, ative a leitura em voz alta, ajuste a voz e habilite “Ei DK” quando quiser.
+
+## Instalação para uma conta
+
+No diretório do código-fonte, escolha uma edição e execute:
+
+```sh
+./scripts/instalar.sh security
+```
+
+O instalador cria o comando em `~/.local/bin` e a entrada no menu. O núcleo usa as dependências GTK e Python da distribuição. Se faltarem bibliotecas, execute `./scripts/instalar-dependencias.sh base`. A instalação em conta dispensa sudo. Administrar pacotes APT pode solicitar autenticação.
+
+| Edição | Módulos |
+| --- | --- |
+| lite | Interface, mascote, voz, IA, arquivos, automações, memória e agenda |
+| complete | Lite + Developer, Gamer e auditoria defensiva |
+| security | Complete + escopos documentais, evidências e relatório de investigação |
+
+### Modelos offline
+
+Os scripts abaixo fazem downloads explícitos. O Git e os pacotes do núcleo contêm código, arte e instaladores. Os modelos ficam na área privada do proprietário.
+
+```sh
+./scripts/instalar-voz.sh
+./scripts/instalar-modelo.sh --modelo 1.5b
+```
+
+Vosk usa o microfone em segundo plano apenas ao ativar a escuta. O eSpeak NG sintetiza português brasileiro. O ditado Whisper é opcional, usa CPU e exige `cmake`, `build-essential` e `curl` para compilação. Ele melhora o reconhecimento manual. Para habilitá-lo, execute `./scripts/instalar-ditado.sh`. Para um modelo de conversa menor, escolha `0.5b` ao instalar. Modelos já existentes são preservados.
+
+O complemento `./scripts/instalar-desktop-local.sh` instala ferramentas de OCR e digitação em sua conta usando pacotes do índice APT. Também é possível instalar as integrações da distribuição com `./scripts/instalar-dependencias.sh desktop`.
+
+### Pacotes Debian
+
+Baixe e extraia o [instalador com os oito pacotes Debian](distribuicao/DK-AI-0.1.0-linux-mint.zip). Com os arquivos na mesma pasta, execute:
+
+```sh
+bash instalar-deb.sh security .
+```
+
+Para reconstruir os pacotes no repositório, execute `python3 scripts/empacotar.py dist`. As edições são metapacotes. Os módulos têm pacotes separados. Os instaladores de voz, IA e ferramentas de desktop ficam em `/usr/lib/dk-ai/scripts` na instalação Debian.
+
+### Desinstalação
+
+Instalação de usuário: execute `./scripts/desinstalar.sh` no repositório ou `~/.local/share/dk-ai/app/scripts/desinstalar.sh` na conta instalada. Instalação Debian: use o gerenciador de pacotes para remover os pacotes instalados com o prefixo `dk-ai-`. Suas tarefas, memórias, relatórios e modelos permanecem em `~/.local/share/dk-ai`.
+
+## Recursos e verificação
+
+- Autorize pastas e categorias em **Permissões**. A organização inclui recuperação por nome e identidade do arquivo.
+- **Developer** analisa Python sem importar o código, explica outros textos pelo modelo local e consulta Git. **Gamer** pausa IA, animações e notificações enquanto ativo.
+- **Segurança** faz auditoria local e cria exercícios de integridade. **Security** acrescenta registro de escopo, evidências com fonte e geração de relatório JSON.
+- Em **Modelos**, configure Ollama ou um endpoint de chat compatível com OpenAI. Conversas comuns usam o motor local. Para usar uma API, desative o modo offline e inicie a mensagem com **nuvem**. O diálogo mostra o conteúdo e o destino antes do envio.
+- Os lembretes são entregues com o DK aberto. Itens vencidos ficam pendentes até a próxima abertura. A opção de iniciar com a sessão está em **Configurações**.
+
+Consulte [configuração](docs/CONFIGURACAO.md), [solução de problemas](docs/SOLUCAO.md), [testes](TEST_REPORT.md), [desempenho](docs/DESEMPENHO.md), [segurança](SECURITY.md) e [progresso](PROGRESS.md).

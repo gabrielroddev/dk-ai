@@ -6,12 +6,21 @@ import subprocess
 import sys
 from pathlib import Path
 import psutil
+from .state import data_dir
+
+def binary(name):
+    candidate=data_dir()/"ferramentas"/"bin"/name
+    return shutil.which(name) or (str(candidate) if name in ("tesseract","xdotool") and candidate.is_file() else None)
 
 def run(args, timeout=12):
-    if not shutil.which(args[0]):
+    program=binary(args[0])
+    if not program:
         raise ValueError(f"Instale a ferramenta {args[0]} para usar esta função.")
-    p = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                       timeout=timeout, env={**os.environ, "LC_ALL":"C.UTF-8"})
+    env={**os.environ, "LC_ALL":"C.UTF-8"}
+    if Path(program).parent == data_dir()/"ferramentas"/"bin":
+        env.update(LD_LIBRARY_PATH=str(data_dir()/"ferramentas"/"lib"),TESSDATA_PREFIX=str(data_dir()/"ferramentas"/"tessdata"))
+    p = subprocess.run([program,*args[1:]], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                       timeout=timeout, env=env)
     if p.returncode:
         raise ValueError(f"{args[0]} retornou {p.returncode}. " + p.stderr.decode(errors="replace").strip()[:200])
     return p.stdout.decode(errors="replace").strip()
@@ -43,8 +52,8 @@ def environment():
     return "\n".join([platform.freedesktop_os_release().get("PRETTY_NAME","Linux"),cpu,
         f"{os.getenv('XDG_CURRENT_DESKTOP','Desktop desconhecido')} · {session()} · {platform.machine()}",
         "Drivers: "+(", ".join(drivers) or "indisponíveis"),monitor(),
-        "Disponíveis: "+", ".join(x for x in packages if shutil.which(x)),
-        "Ausentes: "+", ".join(x for x in packages if not shutil.which(x))])
+        "Disponíveis: "+", ".join(x for x in packages if binary(x)),
+        "Ausentes: "+", ".join(x for x in packages if not binary(x))])
 
 def apps():
     from gi.repository import Gio
@@ -83,16 +92,18 @@ def type_text(body):
         raise ValueError("Forneça uma linha de texto de até 2.000 caracteres.")
     win=run(["xdotool","getactivewindow"])
     if not win.isdecimal(): raise ValueError("Janela inválida.")
-    # Somente editores de texto simples; a janela é endereçada explicitamente.
+    # Somente editores de texto simples; o foco é conferido antes e depois da digitação.
     cls=run(["xprop","-id",win,"WM_CLASS"]).lower()
     if not any(v in cls for v in ('"mousepad"','"xed"','"gedit"','"org.gnome.texteditor"','"pluma"')):
         raise ValueError("Foque um editor de texto simples (Mousepad, Xed, Gedit ou Pluma).")
-    run(["xdotool","type","--window",win,"--clearmodifiers","--",body],25)
+    if run(["xdotool","getactivewindow"])!=win:raise ValueError("A janela ativa mudou. Tente novamente.")
+    run(["xdotool","type","--clearmodifiers","--delay","1","--",body],25)
+    if run(["xdotool","getactivewindow"])!=win:raise ValueError("O foco mudou durante a digitação. Confira o editor.")
     return "Evento de digitação enviado ao editor selecionado."
 
 def screen():
     x11()
-    if not shutil.which("tesseract"): raise ValueError("Instale tesseract-ocr e tesseract-ocr-por.")
+    if not binary("tesseract"): raise ValueError("Instale tesseract-ocr e tesseract-ocr-por.")
     import gi
     gi.require_version("Gtk","3.0")
     from gi.repository import Gtk,Gdk

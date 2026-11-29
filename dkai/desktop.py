@@ -29,7 +29,7 @@ def box(vertical=True, gap=8):
     return Gtk.Box(orientation=Gtk.Orientation.VERTICAL if vertical else Gtk.Orientation.HORIZONTAL,spacing=gap)
 def label(text,style=None):
     w=Gtk.Label(label=str(text),xalign=0)
-    w.set_line_wrap(True); w.set_selectable(True)
+    w.set_line_wrap(True); w.set_selectable(False)
     if style: css(w,style)
     return w
 def pack(parent,child,expand=False):
@@ -59,6 +59,7 @@ class Desktop:
         self.s=Store()
         self.jobs={}; self.timers={}; self.chat=[]; self.queue=[]; self.cats=[]; self.floating=None
         self.compact=None; self.tray=None; self.mic_mode=None; self.closing=False
+        self.local_history=[];self.local_request=None
         self.last_state="sentar"; self.page="Início"; self.nav={}
         self.win=Gtk.ApplicationWindow(application=app,title="DK AI")
         self.win.set_default_size(990,690); self.win.set_icon_from_file(str(ASSETS/"dk-ai.svg"))
@@ -89,7 +90,7 @@ class Desktop:
         pack(composer,self.input,True); pack(composer,button("Falar",lambda:self.listen(False)))
         pack(composer,button("Enviar",self.enter,True))
         self.setup_tray(); self.theme(); self.show("Início")
-        self.win.show_all()
+        self.win.show_all();self.input.grab_focus()
         if background and self.tray is not None: self.win.hide()
         self.tick_id=GLib.timeout_add(300,self.animate)
         self.due_id=GLib.timeout_add_seconds(5,self.reminders)
@@ -219,7 +220,8 @@ class Desktop:
         if consent and not self.confirm(consent+("\nFoque o editor nos próximos quatro segundos." if p.tool=="type" else "")):
             self.s.activity(p.tool,"recusado");return
         self.append("Você",request);self.show("Conversas");self.last_state="pensar"
-        self.start("execute",{"op":"execute","text":request,"consent":consent,
+        self.local_request=p.arg if p.tool=="local" else None
+        self.start("execute",{"op":"execute","text":request,"consent":consent,"history":self.local_history if self.local_request else [],
                               "delay":4 if p.tool=="type" else 1 if p.tool=="screen" else 0},145)
         if p.tool in ("type","screen"):self.win.iconify()
     def event(self,kind,p,obj):
@@ -235,6 +237,9 @@ class Desktop:
                 self.kill("listen")
             self.submit(text)
         if kind=="execute" and "text" in obj:
+            if self.local_request:
+                self.local_history=(self.local_history+[{"role":"user","content":self.local_request},{"role":"assistant","content":obj["text"]}])[-4:]
+                self.local_request=None
             self.notice(obj["text"]);self.last_state="feliz"
             if self.s.pref("tts") and not any(self.s.pref(k) for k in ("silent","gamer")) and self.mic_mode!="ativação":
                 self.kill("speak");self.start("speak",{"op":"speak","text":obj["text"]},205);self.last_state="falar"
@@ -249,10 +254,12 @@ class Desktop:
         if self.queue and "execute" not in self.jobs:self.submit(self.queue.pop(0))
     def listen(self,wake=False,continuous=False):
         if "listen" in self.jobs:self.kill("listen");self.continuous=False;return
+        if self.s.pref("gamer"):
+            self.notice("O reconhecimento de voz está pausado pelo Modo Gamer.");return
         self.kill("speak");self.continuous=continuous
         self.mic_mode="ativação" if wake else "contínua" if continuous else "manual"
         self.indicator.set_text("Abrindo microfone…")
-        self.start("listen",{"op":"listen","wake":self.s.pref("wake") if wake else None},0 if wake else 28)
+        self.start("listen",{"op":"listen","wake":self.s.pref("wake") if wake else None},0 if wake else 75)
     def animate(self):
         animate=self.s.pref("animations") and not self.s.pref("gamer")
         for cat in self.cats:

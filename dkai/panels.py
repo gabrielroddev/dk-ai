@@ -89,7 +89,7 @@ def render(ui,page):
             p=card("Converse com o DK","Peça o uso de memória, crie um lembrete ou faça uma pergunta ao modelo local.")
             action(p,"Ver comandos","ajuda")
         for who,message in ui.chat[-18:]:
-            p=card(who);pack(p,label(message))
+            p=card(who);body=label(message);body.set_selectable(True);pack(p,body)
     elif page=="Mascote":
         p=card("Seu companheiro");cat=Cat(168);pack(p,cat);ui.cats.append(cat)
         select(p,"Expressão",list(STATES),ui.last_state,lambda v:setattr(ui,"last_state",v))

@@ -51,12 +51,17 @@ def instructions(store):
 def assets(store):
     return Path(os.environ.get("DKAI_MODELS") or store.base/"modelos")
 
-def local(store,prompt):
+def local(store,prompt,history=()):
     if store.pref("gamer"): raise ValueError("A IA está pausada pelo Modo Gamer.")
+    previous=[m for m in history[-4:] if isinstance(m,dict) and m.get("role") in ("user","assistant") and isinstance(m.get("content"),str)]
+    turns=[{"role":m["role"],"content":m["content"][:550]} for m in previous]
+    turns.append({"role":"user","content":prompt[:4800]})
     base=assets(store)
     if store.pref("provider")!="ollama" and (base/"llama"/"llama-completion").is_file() and (base/"qwen.gguf").is_file():
         esc=lambda s:s.replace("<|","< |")
-        msg="<|im_start|>system\n"+esc(instructions(store))+"<|im_end|>\n<|im_start|>user\n"+esc(prompt[:6500])+"<|im_end|>\n<|im_start|>assistant\n"
+        msg="<|im_start|>system\n"+esc(instructions(store))+"<|im_end|>\n"
+        for turn in turns:msg+="<|im_start|>"+turn["role"]+"\n"+esc(turn["content"])+"<|im_end|>\n"
+        msg+="<|im_start|>assistant\n"
         with tempfile.NamedTemporaryFile("w",encoding="utf-8") as f:
             f.write(msg); f.flush()
             p=subprocess.run([str(base/"llama"/"llama-completion"),"-m",str(base/"qwen.gguf"),"-f",f.name,
@@ -66,7 +71,7 @@ def local(store,prompt):
         answer=p.stdout.decode(errors="replace").replace("[end of text]","").strip()
     else:
         data=post("http://127.0.0.1:11434/api/chat",{"model":store.pref("model"),"messages":[
-            {"role":"system","content":instructions(store)},{"role":"user","content":prompt[:6500]}],
+            {"role":"system","content":instructions(store)},*turns],
             "stream":False,"keep_alive":0,"options":{"num_ctx":2048,"num_predict":220,"num_thread":3}})
         answer=data["message"]["content"]
     if not isinstance(answer,str) or not answer.strip(): raise ValueError("Modelo retornou uma resposta vazia.")

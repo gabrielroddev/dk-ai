@@ -12,7 +12,7 @@ class DesktopTests(unittest.TestCase):
         self.Gtk=Gtk
         self.tmp=tempfile.TemporaryDirectory()
         self.env=patch.dict(os.environ,{"XDG_DATA_HOME":self.tmp.name});self.env.start()
-        self.app=Gtk.Application(application_id="br.dkai.Test",flags=Gio.ApplicationFlags.NON_UNIQUE)
+        self.app=Gtk.Application(application_id="br.dkai.T"+self._testMethodName.replace("_",""),flags=Gio.ApplicationFlags.NON_UNIQUE)
         self.app.register(None)
         self.d=Desktop(self.app)
     def tearDown(self):

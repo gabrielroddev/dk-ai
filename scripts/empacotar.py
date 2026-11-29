@@ -36,7 +36,7 @@ def build(out):
                 for src,dest in [(ROOT/"packaging/br.dkai.Desktop.desktop","usr/share/applications/br.dkai.Desktop.desktop"),
                                  (ROOT/"dkai/resources/dk-ai.svg","usr/share/icons/hicolor/scalable/apps/dk-ai.svg")]:
                     path=stage/dest;path.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(src,path)
-                for f in ["runtime.py","instalar-voz.sh","instalar-modelo.sh","instalar-dependencias.sh"]:
+                for f in ["runtime.py","instalar-voz.sh","instalar-modelo.sh","instalar-dependencias.sh","instalar-desktop-local.sh","instalar-ditado.sh"]:
                     path=base/"scripts"/f;path.parent.mkdir(exist_ok=True);shutil.copy2(ROOT/"scripts"/f,path)
             for k,suffix in MODULES.items():
                 if name=="dk-ai-"+suffix:

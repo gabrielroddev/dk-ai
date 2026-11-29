@@ -51,9 +51,13 @@ class Recognizer:
         self.lib.vosk_model_free(self.model)
 
 def transcribe(path):
+    from . import dictation
     with wave.open(str(path),"rb") as f:
         if (f.getnchannels(),f.getsampwidth(),f.getframerate()) != (1,2,16000):
             raise ValueError("Use WAV PCM mono de 16 bits e 16 kHz.")
+        if dictation.ready():
+            if f.getnframes()>16000*60:raise ValueError("Use trechos de até um minuto para ditado.")
+            return dictation.decode(dictation.wav(f.readframes(f.getnframes())))
         r=Recognizer()
         try:
             words=[]
@@ -72,6 +76,8 @@ def wake_command(text,wake):
     return None
 
 def listen(wake=None):
+    from . import dictation
+    if dictation.ready() and not wake:return dictation.capture()
     if not shutil.which("arecord"): raise ValueError("Instale alsa-utils para usar o microfone.")
     r=Recognizer()
     recorder=subprocess.Popen(["arecord","-q","-t","raw","-f","S16_LE","-r","16000","-c","1"],

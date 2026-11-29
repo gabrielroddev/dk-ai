@@ -20,6 +20,7 @@ def calc(expr):
 
 def remind(body,clock=None):
     clock=clock or datetime.now()
+    body=body.rstrip(".!? ")
     m=re.search(r"\s+(amanhã|amanha|hoje)(?:\s+[àa]s?\s+(\d{1,2})(?:[:h](\d{2}))?)?$",body,re.I)
     if m:
         date=(clock+timedelta(days=int(m[1].lower()!="hoje"))).date()

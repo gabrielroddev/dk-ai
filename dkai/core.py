@@ -20,7 +20,7 @@ FIXED={
     "ram":("ram","quanto de memoria ram estou utilizando","uso de memoria","quanto de memoria estou usando"),
     "monitor":("monitor","recursos","monitorar computador"),"info":("sistema","diagnostico"),
     "steam":("abra a steam","abrir steam"),"editor":("abra meu editor de codigo","abrir editor"),
-    "file_manager":("abra os arquivos","abrir arquivos"),"tasks":("tarefas","minhas tarefas","liste minhas tarefas"),
+    "file_manager":("abra os arquivos","abrir arquivos"),"tasks":("tarefas","minhas tarefas","liste minhas tarefas","mostre minhas tarefas"),
     "memories":("memorias","minhas memorias"),"notes":("notas","minhas notas"),
     "audit":("analise a seguranca do meu computador","auditoria","auditar computador"),
     "connections":("verifique se existem conexoes suspeitas","conexoes","portas abertas"),
@@ -95,7 +95,7 @@ def confirmation(store,p):
 
 class Consent(ValueError): pass
 
-def execute(store,request,approved=False):
+def execute(store,request,approved=False,history=()):
     p=plan(store,request)
     try:
         if reason:=confirmation(store,p):
@@ -105,7 +105,7 @@ def execute(store,request,approved=False):
             if store.pref("disabled_"+name): raise ValueError("Módulo desativado em Módulos.")
             try: module=importlib.import_module(".modules."+name,__package__)
             except ModuleNotFoundError: raise ValueError("Instale o módulo "+name+".") from None
-        result=perform(store,p,module)
+        result=perform(store,p,module,history)
     except Consent:
         store.activity(p.tool,"aguarda confirmação")
         raise
@@ -115,7 +115,7 @@ def execute(store,request,approved=False):
     store.activity(p.tool,"concluído")
     return result
 
-def perform(s,p,m):
+def perform(s,p,m,history=()):
     t,a=p.tool,p.arg
     if t in ("reboot","shutdown","suspend"):
         from .power import request
@@ -193,5 +193,5 @@ def perform(s,p,m):
         return m.explain(s,a)
     if t=="git": return m.git_status(s,a)
     if t=="remote": return models.remote(s,a)
-    if t=="local": return models.local(s,a)
+    if t=="local": return models.local(s,a,history)
     raise ValueError("Ferramenta desconhecida.")
