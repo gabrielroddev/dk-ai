@@ -51,3 +51,11 @@ As métricas e os resultados por modelo estão em [desempenho](docs/DESEMPENHO.m
 No Mint 22.3 com XFCE/X11, a suíte passou a cobrir hora e data, confirmação de nuvem para perguntas livres, saída progressiva, alternância entre as quatro apresentações e cancelamento de uma árvore de processos. O teste de parada conferiu o encerramento do filho e descartou um evento tardio. A Faber gerou áudio pt-BR de 2,36 segundos a 22.050 Hz. A atualização foi reaplicada e preservou os dados SQLite.
 
 No i3-6100U, a consulta da hora levou 14 ms dentro do núcleo. Com o Qwen local de 1,5B e duas perguntas diferentes, o primeiro trecho apareceu em 10,87 s a frio e em 0,66 s na segunda pergunta. As respostas completas levaram respectivamente 12,52 s e 6,10 s. São medições pontuais. O servidor de conversa usa um socket Unix privado, encerra ao parar o DK e libera o modelo após 45 segundos de inatividade.
+
+## Atualização 0.1.2
+
+Os 49 testes passaram com o Python do Mint e GTK em Xvfb. Uma gravação de voz Faber entrou pelo mesmo caminho do microfone. O teste verificou o sinal WAV, os estados de escuta, transcrição e pesquisa, e o link clicável da documentação do módulo sqlite3 retornado pela busca real. A mesma frase com ruído de fundo artificial também foi reconhecida. A identificação do fim da fala aguarda 0,8 s de silêncio. A transcrição da mesma gravação curta levou 8,51 s com o contexto anterior do Whisper e 1,81 s com o contexto reduzido. São medições deste computador, com áudio de teste.
+
+O atualizador preservou alterações locais e passou em testes de migração das edições Security 0.1.1 e Lite 0.1.0. Uma segunda aplicação alterou zero arquivos. Os oito pacotes Debian 0.1.2 passaram pela verificação dos hashes.
+
+O Qwen2.5-Coder-3B local identificou o resultado `[4, 16]` ao filtrar os pares de `[2, 5, 8]` e multiplicá-los por dois. Na continuação, identificou a saída `[]` para uma lista só de ímpares. Na primeira consulta, o painel recebeu a estrutura do código em 0,01 s e a resposta completa em 78,85 s. Na seguinte, o primeiro texto gerado chegou em 5,34 s e a resposta completa em 18,57 s.

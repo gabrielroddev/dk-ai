@@ -16,6 +16,7 @@ FILES={
  "vosk.whl":(V,"25e025093c4399d7278f543568ed8cc5460ac3a4bf48c23673ace1e25d26619f"),
  "pt.zip":("https://alphacephei.com/vosk/models/vosk-model-small-pt-0.3.zip","6e1ce909032e1afa7a88e68a3d628ecafff302bdf195befab308826c395e93b7"),
  "llama.tar.gz":("https://github.com/ggml-org/llama.cpp/releases/download/b7830/llama-b7830-bin-ubuntu-x64.tar.gz","4b2f34d2b7999dfa5f668abcd31791f3066a774b7749ccaa96175fc8fb29ad79"),
+ "coder-3b.gguf":("https://huggingface.co/Qwen/Qwen2.5-Coder-3B-Instruct-GGUF/resolve/main/qwen2.5-coder-3b-instruct-q4_k_m.gguf","724fb256bec1ff062b2f65e4569e871ad2e95ab2a3989723d1769c54294730b7"),
  "qwen.gguf":("https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf","74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db"),
  "qwen15.gguf":("https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf","6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e")}
 
@@ -59,7 +60,7 @@ def model(tmp,dest,cache,version):
     (dest/"versao.txt").write_text("Qwen2.5-"+version+"-Instruct Q4_K_M · llama.cpp b7830\n")
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument("kind",choices=["voz","modelos"]);p.add_argument("--modelo",choices=["0.5b","1.5b"],default="1.5b")
+    p=argparse.ArgumentParser();p.add_argument("kind",choices=["voz","modelos","codigo"]);p.add_argument("--modelo",choices=["0.5b","1.5b"],default="1.5b")
     p.add_argument("--cache",type=Path);args=p.parse_args()
     base=Path(os.environ.get("XDG_DATA_HOME") or Path.home()/".local/share")/"dk-ai"
     base.mkdir(parents=True,exist_ok=True,mode=0o700);os.umask(0o077)
@@ -70,6 +71,7 @@ def main():
         with tempfile.TemporaryDirectory(dir=base) as stage:
             tmp=Path(stage);new=tmp/"pronto";new.mkdir()
             if args.kind=="voz":voice(tmp,new,args.cache)
+            elif args.kind=="codigo":shutil.copyfile(obtain("coder-3b.gguf",tmp,args.cache),new/"coder-3b.gguf")
             else:model(tmp,new,args.cache,args.modelo)
             new.rename(dest)
     print("Instalado em",dest)

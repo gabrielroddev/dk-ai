@@ -1,5 +1,7 @@
 """Interface nativa GTK 3. O trabalho demorado roda fora do processo gráfico."""
 import json
+import importlib.util
+import re
 import os
 import signal
 import subprocess
@@ -58,12 +60,13 @@ class Desktop:
         self.app=app
         self.s=Store()
         from .local_session import LocalSession
-        self.engine=LocalSession();self.engine_timer=None
+        self.engine=LocalSession();self.engine_timer=None;self.typing_timer=None
         self.jobs={}; self.timers={}; self.chat=[]; self.queue=[]; self.cats=[]; self.floating=None
         self.compact=None; self.tray=None; self.mic_mode=None; self.closing=False
         self.view_mode="dock"; self.strip=None; self.progress_label=None
         self.partial=""; self.resume_wake=False
-        self.local_history=[];self.local_request=None
+        self.spoken_head="";self.speech_tail=""
+        self.local_history=[];self.local_request=None;self.active_tool=None;self.voice_search=False;self.coding_chat=False
         self.last_state="sentar"; self.page="Início"; self.nav={}
         self.win=Gtk.ApplicationWindow(application=app,title="DK AI")
         self.win.set_default_size(940,650); self.win.set_icon_from_file(str(ASSETS/"dk-ai.svg"))
@@ -95,7 +98,12 @@ class Desktop:
         composer=css(box(False,6),"composer"); pack(main,composer)
         self.input=Gtk.Entry(); self.input.set_placeholder_text("Escreva um pedido para o DK…")
         self.input.set_max_length(12000); self.input.connect("activate",lambda e:self.enter())
-        pack(composer,self.input,True); pack(composer,button("Falar",lambda:self.listen(False)))
+        pack(composer,self.input,True)
+        self.input.connect("changed",self.typing)
+        if importlib.util.find_spec("dkai.modules.developer"):
+            pack(composer,button("Código",self.code_dialog))
+            self.input.connect("paste-clipboard",self.paste_code)
+        pack(composer,button("Falar",lambda:self.listen(False)))
         pack(composer,button("Enviar",self.enter,True))
         self.setup_tray(); self.theme(); self.show("Início")
         self.build_strip()
@@ -143,7 +151,9 @@ class Desktop:
         self.strip_status=label("DK AI","dock-title")
         pack(bar,self.strip_status)
         for title,desc,fn in [("Abrir","Abrir painel completo",self.present),
-                               ("Microfone","Ligar ou desligar escuta dos comandos",lambda:self.listen(True)),
+                               ("Falar","Ouvir uma pergunta até você fazer uma pausa",lambda:self.listen(False)),
+                               ("Pesquisar","Fale o assunto para pesquisar na web",lambda:self.listen(search=True)),
+                               ("Ei DK","Ligar ou desligar a escuta por ativação",lambda:self.listen(True)),
                                ("Parar","Interromper tarefas, voz e escuta",self.stop),
                                ("−","Minimizar",lambda:self.switch_view("hide"))]:
             b=button(title,fn);css(b,"dock-button");b.set_tooltip_text(desc);pack(bar,b)
@@ -192,6 +202,61 @@ class Desktop:
         v=self.input.get_text().strip()
         if v:
             self.input.set_text("");self.submit(v)
+    def typing(self,entry):
+        if not entry.get_text().strip() and self.typing_timer:
+            GLib.source_remove(self.typing_timer)
+            self.typing_timer=None
+        if len(entry.get_text().strip())>=5 and not self.typing_timer and "execute" not in self.jobs:
+            self.typing_timer=GLib.timeout_add(350,self.warm_input)
+
+    def prepare_model(self,coding):
+        if self.s.pref("gamer") or self.s.pref("provider")=="ollama":return None
+        base=models.assets(self.s)
+        return self.engine.prepare(base,models.model_file(base,coding))
+
+    def warm_input(self):
+        self.typing_timer=None
+        text=self.input.get_text().strip()
+        if text and "execute" not in self.jobs:
+            tool=core.plan(self.s,text).tool
+            if tool in ("local","snippet"):self.warm_model(tool=="snippet" or models.code_question(text,self.coding_chat))
+        return False
+
+    def warm_model(self,coding):
+        if "execute" not in self.jobs and self.prepare_model(coding):
+            if self.engine_timer:GLib.source_remove(self.engine_timer)
+            self.engine_timer=GLib.timeout_add_seconds(180,self.release_idle)
+
+    def paste_code(self,entry):
+        clip=Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+        text=clip.wait_for_text()
+        if text and text.strip() and "\n" in text and core.plan(self.s,text[:12000]).tool=="snippet":
+            entry.stop_emission_by_name("paste-clipboard")
+            self.code_dialog(text,entry.get_text())
+
+    def code_dialog(self,initial="",prompt=""):
+        self.warm_model(True)
+        d=Gtk.Dialog(title="Perguntar sobre código",transient_for=self.win,modal=True)
+        d.add_button("Cancelar",Gtk.ResponseType.CANCEL)
+        d.add_button("Analisar",Gtk.ResponseType.OK)
+        d.set_default_size(620,420)
+        content=d.get_content_area();content.set_border_width(12);content.set_spacing(8)
+        question=Gtk.Entry();question.set_placeholder_text("O que você quer entender neste código?")
+        question.set_text(prompt)
+        pack(content,question)
+        pack(content,label("Cole o código abaixo"))
+        editor=Gtk.TextView();editor.set_monospace(True)
+        area=Gtk.ScrolledWindow();area.add(editor);pack(content,area,True)
+        editor.get_buffer().set_text(initial)
+        d.show_all();editor.grab_focus()
+        if d.run()==Gtk.ResponseType.OK:
+            buf=editor.get_buffer();source=buf.get_text(*buf.get_bounds(),True)
+            ask=question.get_text().strip() or "O que esse código faz?"
+            d.destroy()
+            if not source.strip():return
+            self.submit(ask+"\n"+(source if source.lstrip().startswith("```") else "```\n"+source+"\n```"))
+        else:d.destroy()
+
     def ask(self,title,initial="",secret=False):
         d=Gtk.Dialog(title=title,transient_for=self.win,modal=True)
         d.add_button("Cancelar",Gtk.ResponseType.CANCEL); d.add_button("Salvar",Gtk.ResponseType.OK)
@@ -259,6 +324,9 @@ class Desktop:
         if kind=="listen":
             self.mic_mode=None;self.indicator.set_text("Microfone desligado");self.strip_status.set_text("DK AI")
     def unload(self):
+        if self.typing_timer:
+            GLib.source_remove(self.typing_timer)
+            self.typing_timer=None
         if self.engine_timer:
             GLib.source_remove(self.engine_timer)
             self.engine_timer=None
@@ -271,7 +339,8 @@ class Desktop:
 
     def stop(self):
         self.queue.clear();self.continuous=False;self.resume_wake=False
-        self.partial="";self.local_request=None;self.progress_label=None
+        self.spoken_head="";self.speech_tail=""
+        self.partial="";self.local_request=None;self.progress_label=None;self.active_tool=None
         active=bool(self.jobs)
         for k in list(self.jobs):self.kill(k)
         self.unload()
@@ -287,11 +356,11 @@ class Desktop:
             self.switch_view(p.tool);return
         if self.view_mode!="panel":
             self.present()
-        if p.tool in ("clock","date","ram","calc"):
+        if p.tool in ("clock","date","ram","calc") or (p.tool=="search" and core.search.known_site(p.arg)):
             self.kill("speak")
             self.append("Você",request)
             answer=core.execute(self.s,request)
-            self.notice(answer);self.say_answer(answer)
+            self.notice(answer);self.say_answer(answer,p.tool)
             if "execute" in self.jobs:
                 self.progress_label=label(self.partial or "Preparando resposta…","muted")
                 pack(self.view,self.progress_label);self.progress_label.show()
@@ -315,73 +384,119 @@ class Desktop:
             self.s.activity(p.tool,"recusado");return
         self.kill("speak")
         self.partial="";self.progress_label=None
+        self.spoken_head="";self.speech_tail=""
         self.append("Você",request);self.show("Conversas");self.last_state="pensar"
-        self.progress_label=label("Preparando resposta…","muted")
+        self.coding_chat=p.tool in ("snippet","explain") or (p.tool=="local" and models.code_question(p.arg,self.coding_chat))
+        self.active_tool=p.tool
+        status="Pesquisando…" if p.tool=="search" else "Lendo o código…" if p.tool in ("snippet","explain") else "Preparando resposta…"
+        self.indicator.set_text(status);self.strip_status.set_text(status)
+        self.progress_label=label(status,"muted")
         pack(self.view,self.progress_label);self.progress_label.show()
-        self.local_request=p.arg if p.tool=="local" else None
+        self.local_request=p.arg if p.tool in ("local","snippet","explain","search") else None
         chat_socket=None
-        if self.local_request and self.s.pref("provider")!="ollama" and not self.s.pref("gamer"):
+        if p.tool in ("local","snippet","explain") and self.s.pref("provider")!="ollama" and not self.s.pref("gamer"):
             if self.engine_timer:GLib.source_remove(self.engine_timer);self.engine_timer=None
-            chat_socket=self.engine.prepare(models.assets(self.s))
-        self.start("execute",{"op":"execute","text":request,"consent":consent,"history":self.local_history if self.local_request else [],
+            chat_socket=self.prepare_model(self.coding_chat)
+        self.start("execute",{"op":"execute","text":request,"consent":consent,"history":self.local_history if p.tool=="local" else [],
                               "delay":4 if p.tool=="type" else 1 if p.tool=="screen" else 0},145,chat_socket)
         if p.tool in ("type","screen"):self.win.iconify()
     def event(self,kind,p,obj):
         if self.jobs.get(kind) is not p:return
+        if kind=="execute" and "contexto" in obj:
+            self.coding_chat=True
+            self.local_request=obj["contexto"]
+            return
         if "parte" in obj:
             self.partial+=obj["parte"]
+            if self.active_tool=="local" and not self.spoken_head and not self.coding_chat and self.s.pref("tts") and not self.s.pref("silent"):
+                sentence=re.match(r"^([^\n`*]{12,240}?[.!?])(?=\s)",self.partial.lstrip())
+                if sentence:
+                    self.spoken_head=sentence.group(1)
+                    self.say_answer(self.spoken_head)
             if self.progress_label and self.progress_label.get_parent():
                 self.progress_label.set_text(self.partial.replace("[end of text]","").strip() or "Preparando resposta…")
             return
         if "erro" in obj:self.notice(obj["erro"]);self.last_state="preocupado";return
         if kind=="listen" and "mic" in obj:
-            self.indicator.set_text("●  Microfone ativo");self.strip_status.set_text("● Ouvindo");self.last_state="escutar"
+            if self.active_tool:return
+            state={"ativo":"● Ouvindo…","fala":"● Ouvindo sua voz…","transcrevendo":"Entendendo…",
+                   "ativação":"Aguardando Ei DK"}.get(obj["mic"],"● Ouvindo…")
+            self.indicator.set_text(state);self.strip_status.set_text(state);self.last_state="escutar"
         if kind=="listen" and obj.get("texto"):
             text=obj["texto"]
             if self.s.pref("transcripts"):self.s.add("transcrição",text)
             if self.mic_mode=="contínua":
                 # A confirmação e o sintetizador ocorrem com a escuta suspensa.
                 self.kill("listen")
+            if self.voice_search and core.plan(self.s,text).tool not in ("search","stop","panel","dock","hide","cat_only"):
+                text="pesquise "+text
             self.submit(text)
         if kind=="execute" and "text" in obj:
             if self.local_request:
                 self.local_history=(self.local_history+[{"role":"user","content":self.local_request},{"role":"assistant","content":obj["text"]}])[-4:]
                 self.local_request=None
             self.notice(obj["text"]);self.last_state="feliz"
-            self.say_answer(obj["text"])
+            answer=obj["text"].strip()
+            if self.spoken_head and answer.startswith(self.spoken_head):
+                tail=answer[len(self.spoken_head):].strip()
+                if "speak" in self.jobs:self.speech_tail=tail
+                elif tail:self.say_answer(tail)
+            else:self.say_answer(answer,self.active_tool)
 
-    def say_answer(self,answer):
+    def say_answer(self,answer,tool=None):
         if not self.s.pref("tts") or self.s.pref("silent") or self.s.pref("gamer"):
             return
         if self.mic_mode=="ativação":
             self.resume_wake=True;self.kill("listen")
+        if tool=="search":
+            lines=answer.split("\n\n")[0].splitlines()
+            answer=" ".join(line for line in lines if not core.search.safe_url(line))
+            if len(lines)>1:answer+=". Deixei o link na conversa."
+        elif tool in ("snippet","explain"):
+            answer=re.sub(r"```.*?(?:```|$)","",answer.split("\n\nL1 ·")[0],flags=re.S)
+            answer=answer.replace("*","").replace("`","").strip() or "Deixei a análise na conversa."
         self.kill("speak");self.start("speak",{"op":"speak","text":answer},205)
         self.last_state="falar"
+        self.strip_status.set_text("Falando…");self.indicator.set_text("Falando…")
     def finished(self,kind,p,code):
         if self.jobs.get(kind) is not p:return
         if timer:=self.timers.pop(kind,None):GLib.source_remove(timer)
         self.jobs.pop(kind,None)
-        if kind=="listen":
-            self.mic_mode=None;self.strip_status.set_text("DK AI")
-        if kind=="speak" and self.resume_wake and not self.s.pref("gamer"):
+        if kind=="listen":self.mic_mode=None
+        if kind=="execute":self.active_tool=None
+        if kind=="speak" and self.speech_tail:
+            tail,self.speech_tail=self.speech_tail,""
+            self.say_answer(tail)
+        if kind in ("speak","execute","listen") and self.resume_wake and not self.jobs and not self.s.pref("gamer"):
             self.resume_wake=False;self.listen(True)
         if kind=="execute" and self.engine.process is not None:
             if self.engine_timer:GLib.source_remove(self.engine_timer)
-            self.engine_timer=GLib.timeout_add_seconds(45,self.release_idle)
+            self.engine_timer=GLib.timeout_add_seconds(180,self.release_idle)
         if kind=="execute" and self.queue:self.next_job()
         if kind in ("speak","execute") and getattr(self,"continuous",False) and not self.jobs and not self.s.pref("gamer"):
             self.listen(False,True)
-        if "listen" not in self.jobs:self.indicator.set_text("Microfone desligado")
+        if "execute" not in self.jobs:
+            if "listen" not in self.jobs:
+                state="Falando…" if "speak" in self.jobs else "DK AI"
+                self.strip_status.set_text(state)
+                self.indicator.set_text(state if "speak" in self.jobs else "Microfone desligado")
+            elif self.mic_mode=="ativação":
+                self.strip_status.set_text("Aguardando Ei DK");self.indicator.set_text("Aguardando Ei DK")
     def next_job(self):
         if self.queue and "execute" not in self.jobs:self.submit(self.queue.pop(0))
-    def listen(self,wake=False,continuous=False):
+    def listen(self,wake=False,continuous=False,search=False):
         self.resume_wake=False
-        if "listen" in self.jobs:self.kill("listen");self.continuous=False;self.strip_status.set_text("DK AI");return
+        previous=self.mic_mode
+        if "listen" in self.jobs:
+            self.kill("listen");self.continuous=False
+            if (wake and previous=="ativação") or (not wake and previous!="ativação" and self.voice_search==search):return
+        self.resume_wake=previous=="ativação" and not wake and not continuous
+        self.voice_search=search
         if self.s.pref("gamer"):
             self.notice("O reconhecimento de voz está pausado pelo Modo Gamer.");return
         self.kill("speak");self.continuous=continuous
         self.mic_mode="ativação" if wake else "contínua" if continuous else "manual"
-        self.indicator.set_text("Abrindo microfone…")
+        self.indicator.set_text("Abrindo microfone…");self.strip_status.set_text("Abrindo microfone…")
         self.start("listen",{"op":"listen","wake":self.s.pref("wake") if wake else None},0 if wake else 75)
     def animate(self):
         animate=self.s.pref("animations") and not self.s.pref("gamer")

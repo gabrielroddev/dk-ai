@@ -17,19 +17,24 @@ def update(root, base):
     if not marker.is_file():
         raise ValueError("Instalação de usuário não encontrada. Use scripts/instalar.sh.")
     edition = marker.read_text().strip()
-    manifest = json.loads((root / "packaging/upgrade-0.1.1.json").read_text())
+    manifest = {}
+    for filename in ("upgrade-0.1.1.json","upgrade-0.1.2.json"):
+        for rel,(old,new) in json.loads((root / "packaging" / filename).read_text()).items():
+            manifest.setdefault(rel,[]).extend((old,new))
     with (base / "instalacao.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         replacements = []
         for rel, hashes in manifest.items():
             path, source = app / rel, root / rel
-            expected, new = hashes
+            if rel.startswith("dkai/modules/") and (edition=="lite" or (edition=="complete" and rel.endswith("/investigation.py"))):
+                continue
+            new = hashes[-1]
             if digest(source) != new:
                 raise ValueError(f"Fonte divergente: {rel}.")
             current = digest(path)
             if current == new:
                 continue
-            if current != expected:
+            if current not in hashes[:-1]:
                 raise ValueError(f"Alteração local em {rel}. A atualização foi interrompida.")
             replacements.append((source, path))
         for source, path in replacements:

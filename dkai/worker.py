@@ -16,10 +16,10 @@ def main():
             p=core.plan(s,job["text"])
             required=core.confirmation(s,p)
             if required and required!=job.get("consent"): raise core.Consent("A autorização mudou. Envie o pedido novamente.")
-            print(json.dumps({"ok":True,"text":core.execute(s,job["text"],bool(required),job.get("history",[]),lambda part:print(json.dumps({"parte":part}),flush=True))},ensure_ascii=False))
+            print(json.dumps({"ok":True,"text":core.execute(s,job["text"],bool(required),job.get("history",[]),lambda part:print(json.dumps({"parte":part}),flush=True),lambda context:print(json.dumps({"contexto":context}),flush=True))},ensure_ascii=False))
         elif op=="listen":
             from .voice import listen
-            listen(job.get("wake"))
+            listen(job.get("wake"),0 if s.pref("silent") else s.pref("volume"))
         elif op=="speak":
             from .speech import speak
             speak(job["text"],s.pref("speed"),s.pref("volume"),s.pref("voice"))

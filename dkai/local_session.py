@@ -15,20 +15,21 @@ class LocalSession:
         self.process = None
         self.socket_path = None
 
-    def prepare(self, base):
+    def prepare(self, base, model=None):
         exe = base / "llama" / "llama-server"
-        model = base / "qwen.gguf"
+        model = model or base / "qwen.gguf"
         if not exe.is_file() or not model.is_file():
             return None
-        if self.process is not None and self.process.poll() is None:
+        if self.process is not None and self.process.poll() is None and self.model==model:
             return str(self.socket_path)
         self.close()
+        self.model = model
         self.folder = tempfile.TemporaryDirectory(prefix="dk-chat-",dir="/tmp")
         self.socket_path = Path(self.folder.name) / "chat.sock"
         try:
             self.process = subprocess.Popen(
                 [sys.executable, str(Path(__file__).resolve()), str(os.getpid()), str(exe), "-m", str(model), "--host", str(self.socket_path),
-                 "-t","3","-c","2048","-np","1","--no-warmup","--no-webui","--sleep-idle-seconds","45"],
+                 "-t","3","-c","2048","-np","1","--no-warmup","--no-webui","--sleep-idle-seconds","180"],
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except OSError:
             self.close()
@@ -56,7 +57,7 @@ class UnixHTTP(http.client.HTTPConnection):
 
 def reply(path, messages, on_text):
     end = time.monotonic()+30
-    body=json.dumps({"messages":messages,"stream":True,"temperature":0.2,"max_tokens":220})
+    body=json.dumps({"messages":messages,"stream":True,"cache_prompt":True,"temperature":0.2,"max_tokens":220})
     while True:
         conn=UnixHTTP(path)
         try:

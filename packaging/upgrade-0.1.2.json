@@ -1,0 +1,62 @@
+{
+  "dkai/__init__.py": [
+    "7cb7c58d5bd1232122767efcd30c6dbcccdbfe655f0a99de2d50c658c3e7562d",
+    "dbe6de26d104b3ebb05a9a3873382cd9f97df27c36fdc07c8e21670fb496c3e6"
+  ],
+  "dkai/core.py": [
+    "f5216274ef0e8033d6e37600898f277684737639957ed4da75d37a5bc8f94330",
+    "5af0534e5a67a9894d46f528fc8191994d4a4ef4a612c72b897549b485251965"
+  ],
+  "dkai/desktop.py": [
+    "a84578e7cce20d87b2d50a09764581daee0e84b31f2af654976303a5a2969d94",
+    "8960a293bda4e3abb61ad325a5dc7ba9672ea507fb9d22411c31d6432772d2d9"
+  ],
+  "dkai/dictation.py": [
+    "cc538c53ba3efb27dfc5554abcee12d0cde96e9f0f21f812b476245bed26ffcb",
+    "c024ba1810cd0ee8f608754e675a775266d49cf9e78657648d20544338c463bf"
+  ],
+  "dkai/local_session.py": [
+    "8dc73314d90dce3a07551ded41a8a7e5dc667a50eac6784182f627ea8062b916",
+    "279e07d9de6140bafbdd3d26ce5bc921917b772886ef041c72f63049b2c6608e"
+  ],
+  "dkai/models.py": [
+    "93d54c0d306f1755753819fe76c02df5df7600fd1edba9596628da03ac0e04f4",
+    "17993ac30a05419090011b6d4784084116f4a67383ad9d50691eeb775417aa45"
+  ],
+  "dkai/modules/developer.py": [
+    "7ca26ee4a2502b7aee3e7e8d38f013c2b4843fd7dc751850dc31c4dcfa381c2b",
+    "d2c5d5e614eb3f9c4f348c87cbfb4aedfeabdc08557a308da096dd4092a69336"
+  ],
+  "dkai/panels.py": [
+    "c44af3946d653dfed6bce0a87796825eaaae8e7dc01ce7423d1889389ba62bb9",
+    "bfc82b288d3bf5c761dc38d96a000b5683d862905a2286363a323c2dbf87c660"
+  ],
+  "dkai/search.py": [
+    null,
+    "03c2856353a86e12ed29aa415d636c54a06f78250de8e75d9002d5e2a8f0b64b"
+  ],
+  "dkai/voice.py": [
+    "b641cb5164de25946309410b3c2128a32137c427ccff2426236b9cd2cf918823",
+    "2350932e14d597f880c051021b2f070c89156c7b06d89a2c0ce6b39a62aaee25"
+  ],
+  "dkai/worker.py": [
+    "2dc96e3c23d33f4450c1896d80788ac53be34fcc6d9e35e15dfdad5636454e40",
+    "ba7436915f2e25f7a311849a5e271b0b5c3cecbdda00de0b2b5431826b3c4e2d"
+  ],
+  "scripts/atualizar-usuario.py": [
+    "b576b9cddcdb50d5a0321e872e7c7a4f4e7c02e0adf2a13e043ed1236b861567",
+    "044f617b9e3cf5bfd91f079ef900eac703feb84385cacc694348216eab587bcb"
+  ],
+  "scripts/empacotar.py": [
+    "f791bed8720a220822156fe58d5f24c8de01fb2228044740dad3f04ef03c6157",
+    "3a431c09a71f2ecc6723abcc0350e0d6c2f7cb5df49a08179646c46382cdaa93"
+  ],
+  "scripts/instalar-deb.sh": [
+    "fd50a7d0a7be6776e57f34d1cd886e7deb23b7ada41c2fcaab79fb794ae78cd8",
+    "df3cd639f5bc3329c026b259e227799ebc6ba668b4b0c8f19492def6b145153d"
+  ],
+  "scripts/runtime.py": [
+    "8cf5e8e3c71713fe2196a8c0d4ed45d220f45079641faa215c871378acc6b6ab",
+    "c892014ca7f30e13d9e611655b3339d7b5e148dffce55299e52427f55bc19a6a"
+  ]
+}

@@ -1,6 +1,7 @@
 """Inferência sob demanda e consentimento por envio remoto."""
 import json
 import codecs
+import re
 import select
 import time
 from datetime import datetime
@@ -50,10 +51,19 @@ def secret(url, value=None):
     except Exception as err: raise ValueError("Não foi possível acessar o chaveiro da sessão.") from err
 
 def instructions(store):
-    return f"O relógio local indica {datetime.now().astimezone():%d/%m/%Y %H:%M %Z}. Admita quando faltar informação atual. Você é DK, um assistente em português brasileiro. Tom "+str(store.pref("tone"))[:80]+". Responda de forma breve. Você não executa ações pelo chat."
+    return f"Hoje é {datetime.now().astimezone():%d/%m/%Y}. Admita quando faltar informação atual. Você é DK. Converse em português do Brasil. Responda diretamente à pergunta, como um colega. Use exemplos concretos quando ajudarem. Tom "+str(store.pref("tone"))[:80]+". Prefira uma resposta curta. Evite saudações repetidas e frases prontas. Use apenas fatos que conhece."
 
 def assets(store):
     return Path(os.environ.get("DKAI_MODELS") or store.base/"modelos")
+
+def code_question(text,following=False):
+    technical=re.search(r"\b(python|javascript|typescript|java|rust|código|função|classe|algoritmo|traceback|sql|loop|compilador)\b",text,re.I)
+    followup=re.match(r"^(?:e (?:se|com|para)|por qu[eê]|como (?:ele|ela|isso)|o que (?:ele|ela|acontece)|qual (?:a |seria a )?saída|nes[st][ea]|mostre|explique|pode explicar)\b",text,re.I)
+    return bool(technical or (following and followup))
+
+def model_file(base,coding):
+    coder=base.parent/"codigo"/"coder-3b.gguf"
+    return coder if coding and coder.is_file() else base/"qwen.gguf"
 
 def completion(args, on_text):
     decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
@@ -81,23 +91,32 @@ def completion(args, on_text):
                 proc.kill()
     return "".join(pieces).replace("[end of text]", "").strip()
 
-def local(store,prompt,history=(),on_text=None):
+def local(store,prompt,history=(),on_text=None,coding=False):
     if store.pref("gamer"): raise ValueError("A IA está pausada pelo Modo Gamer.")
     previous=[m for m in history[-4:] if isinstance(m,dict) and m.get("role") in ("user","assistant") and isinstance(m.get("content"),str)]
-    turns=[{"role":m["role"],"content":m["content"][:550]} for m in previous]
+    # Reserve espaço para a pergunta e para a resposta dentro da janela local.
+    budget=max(1200,5300-min(len(prompt),4800))
+    turns=[]
+    for m in reversed(previous):
+        content=m["content"][:min(2200,budget)]
+        if content:turns.insert(0,{"role":m["role"],"content":content})
+        budget-=len(content)
+        if budget<=0:break
+    if turns and turns[0]["role"]=="assistant":turns.pop(0)
     turns.append({"role":"user","content":prompt[:4800]})
     base=assets(store)
+    model=model_file(base,coding or code_question(prompt))
     if store.pref("provider")!="ollama" and os.environ.get("DKAI_CHAT_SOCKET"):
         from .local_session import reply
         answer=reply(os.environ["DKAI_CHAT_SOCKET"],[{"role":"system","content":instructions(store)},*turns],on_text)
-    elif store.pref("provider")!="ollama" and (base/"llama"/"llama-completion").is_file() and (base/"qwen.gguf").is_file():
+    elif store.pref("provider")!="ollama" and (base/"llama"/"llama-completion").is_file() and model.is_file():
         esc=lambda s:s.replace("<|","< |")
         msg="<|im_start|>system\n"+esc(instructions(store))+"<|im_end|>\n"
         for turn in turns:msg+="<|im_start|>"+turn["role"]+"\n"+esc(turn["content"])+"<|im_end|>\n"
         msg+="<|im_start|>assistant\n"
         with tempfile.NamedTemporaryFile("w",encoding="utf-8") as f:
             f.write(msg); f.flush()
-            answer=completion([str(base/"llama"/"llama-completion"),"-m",str(base/"qwen.gguf"),"-f",f.name,
+            answer=completion([str(base/"llama"/"llama-completion"),"-m",str(model),"-f",f.name,
                 "-t","3","-c","2048","-n","220","--temp","0.2","--no-warmup","--no-display-prompt","-no-cnv"],
                 on_text)
     else:

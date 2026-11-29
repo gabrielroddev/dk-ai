@@ -68,3 +68,27 @@ class DesktopTests(unittest.TestCase):
         self.d.event("speak",child,{"erro":"evento atrasado"})
         self.assertNotIn(("DK","evento atrasado"),self.d.chat)
         self.assertFalse(self.d.jobs or self.d.resume_wake or self.d.continuous)
+
+    def test_voz_em_partes_sem_repetir(self):
+        d=self.d;job=object();speaking=object()
+        d.active_tool="local";d.jobs["execute"]=job
+        d.s.set("tts",True);spoken=[]
+        def speak(answer,tool=None):
+            spoken.append(answer);d.jobs["speak"]=speaking
+        d.say_answer=speak
+        try:
+            d.event("execute",job,{"parte":"A resposta já está aqui."})
+            d.event("execute",job,{"parte":" E tem mais."})
+            self.assertEqual(spoken,["A resposta já está aqui."])
+            d.event("execute",job,{"text":"A resposta já está aqui. E tem mais."})
+            d.finished("speak",speaking,0)
+            self.assertEqual(spoken,["A resposta já está aqui.","E tem mais."])
+        finally:d.jobs.clear()
+
+    def test_pesquisa_por_voz_preserva_parada(self):
+        d=self.d;job=object();d.jobs["listen"]=job;d.voice_search=True
+        try:
+            with patch.object(d,"submit") as submit:
+                d.event("listen",job,{"texto":"bancos de dados"});submit.assert_called_with("pesquise bancos de dados")
+                d.event("listen",job,{"texto":"pare tudo"});submit.assert_called_with("pare tudo")
+        finally:d.jobs.clear()

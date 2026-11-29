@@ -4,7 +4,7 @@ import json
 import os
 import sys
 from pathlib import Path
-from gi.repository import Gtk
+from gi.repository import Gtk, GLib
 from . import core,extensions,models,productivity
 from .desktop import Cat,STATES,box,button,css,label,pack
 from .state import now
@@ -85,11 +85,21 @@ def render(ui,page):
         pack(pane,label(productivity.listing(pending) if pending else "Sua agenda está livre.","muted"))
         btn(pane,"Abrir agenda",lambda:ui.show("Tarefas e agenda"))
     elif page=="Conversas":
+        line=row(ui.view)
+        btn(line,"Pesquisar por voz",lambda:ui.listen(search=True))
         if not ui.chat:
             p=card("Converse com o DK","Peça o uso de memória, crie um lembrete ou faça uma pergunta ao modelo local.")
             action(p,"Ver comandos","ajuda")
         for who,message in ui.chat[-18:]:
-            p=card(who);body=label(message);body.set_selectable(True);pack(p,body)
+            p=card(who);body=label(message)
+            if who=="DK":
+                rendered=[]
+                for line in message.split("\n"):
+                    escaped=GLib.markup_escape_text(line)
+                    if core.search.safe_url(line):escaped=f'<a href="{escaped}">{escaped}</a>'
+                    rendered.append(escaped)
+                body.set_markup("\n".join(rendered))
+            body.set_selectable(True);pack(p,body)
     elif page=="Mascote":
         p=card("Seu companheiro");cat=Cat(168);pack(p,cat);ui.cats.append(cat)
         select(p,"Expressão",list(STATES),ui.last_state,lambda v:setattr(ui,"last_state",v))
@@ -112,8 +122,8 @@ def render(ui,page):
             btn(p,"Registrar escopo",lambda:compose(ui,"registrar escopo "));btn(p,"Anotar evidência",lambda:compose(ui,"registrar evidência "))
             action(p,"Exportar relatório local","gerar relatório de segurança")
     elif page=="Developer":
-        p=card("Revisão de código","O analisador de Python lê a árvore sintática e as docstrings. Outros arquivos de texto podem ser explicados pela IA local.")
-        btn(p,"Selecionar código",lambda:command_pick("explique código"));btn(p,"Consultar repositório Git",lambda:command_pick("git status",True))
+        p=card("Revisão de código","Cole um trecho e faça sua pergunta, ou selecione um arquivo de uma pasta autorizada. A análise usa o modelo local.")
+        btn(p,"Colar código",ui.code_dialog);btn(p,"Selecionar código",lambda:command_pick("explique código"));btn(p,"Consultar repositório Git",lambda:command_pick("git status",True))
         action(p,"Abrir editor de código","abrir editor")
     elif page=="Gamer":
         p=card("Modo Gamer","Ativo" if s.pref("gamer") else "Desativado")
@@ -160,11 +170,11 @@ def render(ui,page):
                 Path(target).write_text(json.dumps(records,ensure_ascii=False,indent=2))
         btn(line,"Exportar",export)
     elif page=="Modelos":
-        p=card("Inteligência local","llama.cpp usa o modelo instalado em modelos/qwen.gguf. Ollama atende em 127.0.0.1 e descarrega o modelo ao terminar.")
+        p=card("Inteligência local","A conversa usa o modelo geral. Perguntas sobre programação usam o Qwen Coder quando instalado.")
         select(p,"Motor",["local","ollama"],s.pref("provider"),lambda v:s.set("provider",v))
         edit(p,"Modelo Ollama","model")
         p=card("Provedor remoto","Use «nuvem» antes da mensagem para revisar o destino e autorizar o envio.")
-        toggle(p,"Modo offline","offline")
+        toggle(p,"Modo offline (pausa pesquisa e IA remota)","offline")
         toggle(p,"Usar este provedor para perguntas livres (com confirmação)","cloud_chat")
         select(p,"Preencher endereço",list(models.SOURCES),"",lambda v:(s.set("endpoint",models.SOURCES[v]),ui.show(page)))
         edit(p,"Endpoint compatível com OpenAI","endpoint");edit(p,"Modelo remoto","remote_model");edit(p,"Chave no chaveiro","api_key",True)

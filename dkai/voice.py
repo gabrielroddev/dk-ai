@@ -75,9 +75,9 @@ def wake_command(text,wake):
         if phrase==key or phrase.startswith(key+" "): return phrase[len(key):].strip()
     return None
 
-def listen(wake=None):
+def listen(wake=None,volume=80):
     from . import dictation
-    if dictation.ready() and not wake:return dictation.capture()
+    if dictation.ready() and not wake:return dictation.capture(volume)
     if not shutil.which("arecord"): raise ValueError("Instale alsa-utils para usar o microfone.")
     r=Recognizer()
     recorder=subprocess.Popen(["arecord","-q","-t","raw","-f","S16_LE","-r","16000","-c","1"],
@@ -86,11 +86,18 @@ def listen(wake=None):
     deadline=time.monotonic()+18
     armed=0
     try:
-        emit("mic","ativo")
+        first=True
         while wake or time.monotonic()<deadline:
             if not select.select([recorder.stdout],[],[],.4)[0]: continue
             chunk=os.read(recorder.stdout.fileno(),8000)
             if not chunk: raise ValueError("O dispositivo de áudio encerrou a captura.")
+            if first:
+                emit("mic","ativação" if wake else "ativo")
+                if not wake:dictation.cue(volume)
+                first=False
+            if armed and time.monotonic()>=armed:
+                armed=0
+                emit("mic","ativação")
             phrase=r.feed(chunk)
             if not phrase: continue
             if not wake:
@@ -99,10 +106,19 @@ def listen(wake=None):
             command=wake_command(phrase,wake)
             if command is None and phrase.lower().strip(" .,!?") in {"abra","minimize","apenas o mascote","só o mascote","parar tudo","pare tudo","barra compacta"}:
                 command=phrase
-            if command=="": armed=time.monotonic()+8
+            if command=="":
+                if dictation.ready():
+                    followup=dictation.utterance(recorder.stdout,volume)
+                    if followup:emit("texto",followup)
+                    emit("mic","ativação")
+                else:
+                    armed=time.monotonic()+8
+                    emit("mic","ativo")
+                    dictation.cue(volume)
             elif command is not None or time.monotonic()<armed:
                 emit("texto",command or phrase)
                 armed=0
+                emit("mic","ativação")
         final=r.finish()
         if final: emit("texto",final)
         else: raise ValueError("Nenhuma fala reconhecida em 18 segundos.")

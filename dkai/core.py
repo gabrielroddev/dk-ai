@@ -6,7 +6,7 @@ import unicodedata
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from . import extensions, files, models, productivity as prod, system
+from . import extensions, files, models, productivity as prod, system, search
 
 @dataclass(frozen=True)
 class Plan:
@@ -53,7 +53,7 @@ PREFIX={
 }
 INDEX={phrase:tool for tool,phrases in FIXED.items() for phrase in phrases}
 MODULES={"report":"investigation","scope":"investigation","evidence":"investigation","audit":"security","connections":"security","lab":"security","verify":"security",
-         "explain":"developer","git":"developer","gamer_on":"gamer","zomboid":"gamer","gamer_off":"gamer","gamer_status":"gamer"}
+         "explain":"developer","snippet":"developer","git":"developer","gamer_on":"gamer","zomboid":"gamer","gamer_off":"gamer","gamer_status":"gamer"}
 APPROVAL={"suspend":"suspender o computador","reboot":"reiniciar o computador","shutdown":"desligar o computador","report":"registrar dados de segurança em relatório local","organize":"organizar","undo":"organizar","type":"digitar","read":"ler","explain":"ler","git":"ler",
           "screen":"captura única de tela e OCR local","remote":"envio à nuvem","lock":"bloquear a sessão",
           "connections":"exibir endereços de conexões","audit":"ler dados de segurança locais","url":"abrir o endereço no navegador",
@@ -68,6 +68,7 @@ HELP="""Comandos locais
 • auditoria · conexões · criar laboratório · verificar laboratório PASTA
 • explique código ARQUIVO · git status PASTA · prepare meu computador para jogar
 • ler tela · digite: TEXTO · volume 50 · listar janelas · bloquear tela
+• pesquise sobre ASSUNTO · me dê o link do GitHub
 • abrir site https://… · modo silencioso · pare tudo
 • rotina ao iniciar editor, tarefas · nuvem TEXTO
 Uma pergunta livre usa a IA local."""
@@ -88,7 +89,15 @@ def plan(store,request):
     for tool,prefixes in PREFIX.items():
         for prefix in prefixes:
             m=re.match(re.escape(prefix)+r"(?:\s*:\s*|\s+)",flat)
-            if m: return Plan(tool,s[m.end():].strip())
+            if m:
+                arg=s[m.end():].strip()
+                if tool=="explain" and ("\n" in s or "`" in arg):
+                    return Plan("snippet",s)
+                return Plan(tool,arg)
+    if "```" in s or ("\n" in s and re.match(r"^(?:expli(?:que|ca)|analis[ea]|revis[ea]|o que|como|por que|def |class |import |function |const |let |#include)",flat)):
+        return Plan("snippet",s)
+    term=search.query(s,flat)
+    if term is not None: return Plan("search",term)
     if store.pref("cloud_chat") and not store.pref("offline") and not store.pref("gamer"):
         return Plan("remote",s)
     return Plan("local",s)
@@ -103,7 +112,7 @@ def confirmation(store,p):
 
 class Consent(ValueError): pass
 
-def execute(store,request,approved=False,history=(),on_text=None):
+def execute(store,request,approved=False,history=(),on_text=None,on_context=None):
     p=plan(store,request)
     try:
         if reason:=confirmation(store,p):
@@ -113,7 +122,7 @@ def execute(store,request,approved=False,history=(),on_text=None):
             if store.pref("disabled_"+name): raise ValueError("Módulo desativado em Módulos.")
             try: module=importlib.import_module(".modules."+name,__package__)
             except ModuleNotFoundError: raise ValueError("Instale o módulo "+name+".") from None
-        result=perform(store,p,module,history,on_text)
+        result=perform(store,p,module,history,on_text,on_context)
     except Consent:
         store.activity(p.tool,"aguarda confirmação")
         raise
@@ -123,7 +132,7 @@ def execute(store,request,approved=False,history=(),on_text=None):
     store.activity(p.tool,"concluído")
     return result
 
-def perform(s,p,m,history=(),on_text=None):
+def perform(s,p,m,history=(),on_text=None,on_context=None):
     t,a=p.tool,p.arg
     if t in ("clock","date"):
         from .clockinfo import clock_text
@@ -136,6 +145,7 @@ def perform(s,p,m,history=(),on_text=None):
     if t=="report":return m.report(s)
     if t=="scope":return m.case(s,a)
     if t=="evidence":return m.evidence(s,a)
+    if t=="search": return search.lookup(a,not s.pref("offline") and not s.pref("gamer"))
     if t=="help": return HELP
     if t=="stop": return "Solicitação de parada recebida."
     if t in ("ram","monitor","info","updates","screen"): return {"ram":system.memory,"monitor":system.monitor,"info":system.environment,"updates":system.updates,"screen":system.screen}[t]()
@@ -203,7 +213,8 @@ def perform(s,p,m,history=(),on_text=None):
     if t=="verify": return m.verify(s,a)
     if t=="explain":
         if not a: raise ValueError("Escolha um arquivo em Developer.")
-        return m.explain(s,a)
+        return m.explain(s,a,on_text,on_context)
+    if t=="snippet": return m.snippet(s,a,on_text,on_context)
     if t=="git": return m.git_status(s,a)
     if t=="remote": return models.remote(s,a)
     if t=="local": return models.local(s,a,history,on_text)
