@@ -57,7 +57,10 @@ def apps():
 def open_app(key, uri=None):
     if not (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY")):
         raise ValueError("Abra o DK na sessão gráfica.")
-    from gi.repository import Gdk
+    import gi
+    gi.require_version("Gtk","3.0")
+    from gi.repository import Gtk,Gdk
+    Gtk.init_check()
     display=Gdk.Display.get_default()
     if not display:
         raise ValueError("O servidor gráfico não está acessível.")
@@ -90,7 +93,10 @@ def type_text(body):
 def screen():
     x11()
     if not shutil.which("tesseract"): raise ValueError("Instale tesseract-ocr e tesseract-ocr-por.")
-    from gi.repository import Gdk
+    import gi
+    gi.require_version("Gtk","3.0")
+    from gi.repository import Gtk,Gdk
+    Gtk.init_check()
     import tempfile
     root=Gdk.get_default_root_window()
     if not root: raise ValueError("Sem acesso à tela.")

@@ -107,6 +107,10 @@ def render(ui,page):
         action(p,"Analisar este computador","auditoria");action(p,"Revisar conexões","conexões")
         p=card("Exercício de integridade","Compare uma amostra de texto com sua assinatura SHA-256.")
         action(p,"Criar laboratório local","criar laboratório");btn(p,"Verificar um exercício",lambda:command_pick("verificar laboratório",True))
+        if importlib.util.find_spec("dkai.modules.investigation"):
+            p=card("Investigação e escopo")
+            btn(p,"Registrar escopo",lambda:compose(ui,"registrar escopo "));btn(p,"Anotar evidência",lambda:compose(ui,"registrar evidência "))
+            action(p,"Exportar relatório local","gerar relatório de segurança")
     elif page=="Developer":
         p=card("Revisão de código","O analisador de Python lê a árvore sintática e as docstrings. Outros arquivos de texto podem ser explicados pela IA local.")
         btn(p,"Selecionar código",lambda:command_pick("explique código"));btn(p,"Consultar repositório Git",lambda:command_pick("git status",True))
@@ -196,7 +200,7 @@ def render(ui,page):
         action(p,"Consultar pacotes","atualizações")
     elif page=="Módulos":
         p=card("Módulos instalados")
-        for key,title in [("developer","Developer"),("gamer","Gamer"),("security","Segurança")]:
+        for key,title in [("developer","Developer"),("gamer","Gamer"),("security","Segurança"),("investigation","Investigação")]:
             if importlib.util.find_spec("dkai.modules."+key):
                 toggle(p,title,None,lambda v,k=key:s.set("disabled_"+k,not v),not s.pref("disabled_"+key))
             else:pack(p,label(title+" · pacote ausente","muted"))

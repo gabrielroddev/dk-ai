@@ -15,6 +15,8 @@ class Plan:
 
 # Correspondência integral evita que uma instrução dentro de um texto acione outra ferramenta.
 FIXED={
+    "suspend":("suspender computador",),"reboot":("reiniciar computador",),"shutdown":("desligar computador",),
+    "report":("gerar relatorio de seguranca",),
     "ram":("ram","quanto de memoria ram estou utilizando","uso de memoria","quanto de memoria estou usando"),
     "monitor":("monitor","recursos","monitorar computador"),"info":("sistema","diagnostico"),
     "steam":("abra a steam","abrir steam"),"editor":("abra meu editor de codigo","abrir editor"),
@@ -34,6 +36,7 @@ FIXED={
     "explain":("explique este codigo",),"type":("digite o seguinte texto",),
 }
 PREFIX={
+    "scope":("registrar escopo",),"evidence":("registrar evidencia",),
     "type":("digite o seguinte texto","digite"),"organize":("organize a pasta","organizar pasta","organize esta pasta"),
     "explain":("explique este codigo","explique codigo"),"git":("git status",),
     "verify":("verificar laboratorio",),"calc":("calcule","calcular"),"task":("tarefa","crie a tarefa"),
@@ -43,9 +46,9 @@ PREFIX={
     "read":("ler arquivo",),"url":("abrir site",),"routine":("rotina ao iniciar",),
 }
 INDEX={phrase:tool for tool,phrases in FIXED.items() for phrase in phrases}
-MODULES={"audit":"security","connections":"security","lab":"security","verify":"security",
+MODULES={"report":"investigation","scope":"investigation","evidence":"investigation","audit":"security","connections":"security","lab":"security","verify":"security",
          "explain":"developer","git":"developer","gamer_on":"gamer","zomboid":"gamer","gamer_off":"gamer","gamer_status":"gamer"}
-APPROVAL={"organize":"organizar","undo":"organizar","type":"digitar","read":"ler","explain":"ler","git":"ler",
+APPROVAL={"suspend":"suspender o computador","reboot":"reiniciar o computador","shutdown":"desligar o computador","report":"registrar dados de segurança em relatório local","organize":"organizar","undo":"organizar","type":"digitar","read":"ler","explain":"ler","git":"ler",
           "screen":"captura única de tela e OCR local","remote":"envio à nuvem","lock":"bloquear a sessão",
           "connections":"exibir endereços de conexões","audit":"ler dados de segurança locais","url":"abrir o endereço no navegador",
           "routine":"alterar rotina de inicialização","zomboid":"abrir o jogo pela Steam"}
@@ -114,6 +117,12 @@ def execute(store,request,approved=False):
 
 def perform(s,p,m):
     t,a=p.tool,p.arg
+    if t in ("reboot","shutdown","suspend"):
+        from .power import request
+        return request(t)
+    if t=="report":return m.report(s)
+    if t=="scope":return m.case(s,a)
+    if t=="evidence":return m.evidence(s,a)
     if t=="help": return HELP
     if t=="stop": return "Solicitação de parada recebida."
     if t in ("ram","monitor","info","updates","screen"): return {"ram":system.memory,"monitor":system.monitor,"info":system.environment,"updates":system.updates,"screen":system.screen}[t]()

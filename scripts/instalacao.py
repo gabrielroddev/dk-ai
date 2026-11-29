@@ -32,8 +32,8 @@ def install(action,edition,root,data,binpath):
             shutil.copyfile(root/"main.py",stage/"main.py")
             shutil.copytree(root/"scripts",stage/"scripts",ignore=shutil.ignore_patterns("__pycache__","*.pyc"))
             if edition=="lite":
-                for name in ("gamer","developer","security"):(stage/"dkai/modules"/(name+".py")).unlink()
-            if edition=="complete": pass
+                for name in ("gamer","developer","security","investigation"):(stage/"dkai/modules"/(name+".py")).unlink()
+            if edition=="complete":(stage/"dkai/modules/investigation.py").unlink()
             (stage/".dk-ai-managed").write_text(edition)
             stage.rename(target)
         wrapper="#!/bin/sh\n# DK AI launcher\nexec /usr/bin/python3 "+shlex.quote(str(target/"main.py"))+' "$@"\n'
