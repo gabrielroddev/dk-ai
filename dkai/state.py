@@ -28,6 +28,10 @@ class Store:
         self.db.row_factory = sqlite3.Row
         self.db.executescript("""
         CREATE TABLE IF NOT EXISTS prefs(k TEXT PRIMARY KEY, v TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS chats(id INTEGER PRIMARY KEY, title TEXT NOT NULL, updated TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY, chat_id INTEGER NOT NULL REFERENCES chats(id),
+            speaker TEXT NOT NULL, body TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS messages_chat ON messages(chat_id,id);
         CREATE TABLE IF NOT EXISTS roots(path TEXT PRIMARY KEY);
         CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY, kind TEXT, body TEXT,
             due TEXT, done INTEGER DEFAULT 0, notified INTEGER DEFAULT 0);
@@ -44,6 +48,22 @@ class Store:
     def set(self, key, value):
         with self.db:
             self.db.execute("insert or replace into prefs values(?,?)", (key,json.dumps(value,ensure_ascii=False)))
+
+    def chats(self):
+        return self.db.execute("select id,title from chats order by updated desc,id desc").fetchall()
+
+    def messages(self,chat_id):
+        return [tuple(r) for r in self.db.execute("select speaker,body from messages where chat_id=? order by id",(chat_id,))]
+
+    def save_message(self,chat_id,title,speaker,body):
+        with self.db:
+            stamp=datetime.now().isoformat(timespec="microseconds")
+            if chat_id is None:
+                chat_id=self.db.execute("insert into chats(title,updated) values(?,?)",(title,stamp)).lastrowid
+            else:
+                self.db.execute("update chats set updated=? where id=?",(stamp,chat_id))
+            self.db.execute("insert into messages(chat_id,speaker,body) values(?,?,?)",(chat_id,speaker,body))
+        return chat_id
 
     def roots(self):
         return [self.folder.resolve()] + [Path(r[0]) for r in self.db.execute("select path from roots")]

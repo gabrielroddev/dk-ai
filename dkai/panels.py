@@ -4,7 +4,7 @@ import json
 import os
 import sys
 from pathlib import Path
-from gi.repository import Gtk, GLib
+from gi.repository import Gtk, GLib, Pango
 from . import core,extensions,models,productivity
 from .desktop import Cat,STATES,box,button,css,label,pack
 from .state import now
@@ -70,28 +70,31 @@ def render(ui,page):
     def command_pick(prefix,folder=False):
         p=ui.pick("Selecione "+("uma pasta" if folder else "um arquivo"),folder)
         if p:ui.submit(prefix+" "+p)
-    if page=="Início":
-        pane=css(box(False,12),"hero");pack(ui.view,pane)
-        text=pack(pane,box(gap=8),True);text.set_valign(Gtk.Align.CENTER)
-        pack(text,label("Olá"+(", "+s.pref("name") if s.pref("name") else "")+".","title"))
-        pack(text,label("Em que posso ajudar?","heading"))
-        pack(text,label("Conversa local  •  "+("Modo Gamer" if s.pref("gamer") else "Linux Mint"),"muted"))
-        cat=Cat(172);pack(pane,cat);ui.cats.append(cat)
-        pane=card("Ações rápidas")
-        line=row(pane)
-        action(line,"Hora local","que horas são");action(line,"Ver uso de RAM","ram");action(line,"Abrir editor","abrir editor");btn(line,"Criar lembrete",lambda:compose(ui,"lembre-me de "))
-        pane=card("Próximas tarefas")
-        pending=[r for r in s.items("tarefa") if not r["done"]][:3]
-        pack(pane,label(productivity.listing(pending) if pending else "Sua agenda está livre.","muted"))
-        btn(pane,"Abrir agenda",lambda:ui.show("Tarefas e agenda"))
+    if page=="Configurações":
+        tabs=css(row(ui.view),"tabs")
+        def choose(name):
+            ui.settings_tab=name;ui.show("Configurações")
+        for name in ("Geral","Mascote","Áudio","Modelos","Ferramentas"):
+            tab=btn(tabs,name,lambda n=name:choose(n))
+            if name==ui.settings_tab:css(tab,"selected")
+        page=ui.settings_tab
+    if page=="Início" or (page=="Conversas" and not ui.chat):
+        hero=box(gap=10);hero.set_halign(Gtk.Align.CENTER);hero.set_valign(Gtk.Align.CENTER)
+        pack(ui.view,hero,True)
+        cat=Cat(140);pack(hero,cat);ui.cats.append(cat)
+        name=label("DK AI","wordmark");name.set_xalign(.5);pack(hero,name)
     elif page=="Conversas":
-        line=row(ui.view)
-        btn(line,"Pesquisar por voz",lambda:ui.listen(search=True))
-        if not ui.chat:
-            p=card("Converse com o DK","Peça o uso de memória, crie um lembrete ou faça uma pergunta ao modelo local.")
-            action(p,"Ver comandos","ajuda")
-        for who,message in ui.chat[-18:]:
-            p=card(who);body=label(message)
+        if len(ui.chat)>ui.visible_messages:
+            def earlier():
+                adj=ui.scroller.get_vadjustment()
+                from_end=adj.get_upper()-adj.get_value()
+                ui.visible_messages+=40;ui.show("Conversas")
+                GLib.idle_add(lambda:adj.set_value(max(0,adj.get_upper()-from_end)))
+            btn(ui.view,"Mensagens anteriores",earlier)
+        for who,message in ui.chat[-ui.visible_messages:]:
+            p=css(box(gap=5),"message" if who=="DK" else "message-user");pack(ui.view,p)
+            pack(p,label(who,"section-title"))
+            body=label(message);body.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
             if who=="DK":
                 rendered=[]
                 for line in message.split("\n"):
@@ -197,17 +200,22 @@ def render(ui,page):
         p=card("Atividades recentes","O registro guarda horário, ferramenta e resultado.")
         for r in s.db.execute("select * from log order by id desc limit 60"):
             pack(p,label(f"{r['stamp'].replace('T',' ')}   ·   {r['tool']}   ·   {r['status']}","muted"))
-    elif page=="Configurações":
+    elif page=="Geral":
         p=card("Aparência e interação");edit(p,"Seu nome","name");edit(p,"Tom das respostas","tone")
         select(p,"Tema",["claro","escuro"],s.pref("theme"),lambda v:(s.set("theme",v),ui.theme()))
         toggle(p,"Abrir no login",None,set_autostart,autostart_path().is_file())
         toggle(p,"Mostrar lembretes","notify")
+    elif page=="Áudio":
         p=card("Voz local","Ctrl + Espaço inicia o microfone nesta janela. Esc interrompe a escuta, a fala e o trabalho ativo.")
         select(p,"Voz",["Faber","eSpeak NG"],s.pref("voice"),lambda v:s.set("voice",v))
         toggle(p,"Ler respostas em voz alta","tts");toggle(p,"Modo silencioso","silent");toggle(p,"Salvar transcrições","transcripts")
         scale(p,"Velocidade","speed",-80,80);scale(p,"Volume da fala","volume",0,100);edit(p,"Palavra de ativação","wake")
         toggle(p,"Ativar escuta de comandos ao abrir o DK","wake_start")
         line=row(p);btn(line,"Escutar ativação",lambda:ui.listen(True));btn(line,"Conversa contínua",lambda:ui.listen(False,True))
+    elif page=="Ferramentas":
+        p=card("Ferramentas")
+        for name in ("Computador","Developer","Tarefas e agenda","Memória","Automações","Permissões","Atividade","Atualizações","Módulos"):
+            btn(p,name,lambda n=name:ui.show(n))
     elif page=="Atualizações":
         p=card("Atualizações disponíveis","Consulta o índice APT já presente neste computador.")
         action(p,"Consultar pacotes","atualizações")

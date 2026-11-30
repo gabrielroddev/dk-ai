@@ -18,7 +18,7 @@ def update(root, base):
         raise ValueError("Instalação de usuário não encontrada. Use scripts/instalar.sh.")
     edition = marker.read_text().strip()
     manifest = {}
-    for filename in ("upgrade-0.1.1.json","upgrade-0.1.2.json"):
+    for filename in ("upgrade-0.1.1.json","upgrade-0.1.2.json","upgrade-0.1.3.json"):
         for rel,(old,new) in json.loads((root / "packaging" / filename).read_text()).items():
             manifest.setdefault(rel,[]).extend((old,new))
     with (base / "instalacao.lock").open("a") as lock:

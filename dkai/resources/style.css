@@ -1,33 +1,63 @@
-window, .page { background-color:#f9f9f5; color:#283c34; }
-* {font-family:"Inter","Ubuntu","DejaVu Sans",sans-serif;font-size:14px;}
-.sidebar {background:#edf1e9; border-right:1px solid #d8dfd4;}
-.wordmark {font-size:25px;font-weight:800;color:#2e5045;}
-.nav {background:transparent; border:0; box-shadow:none; color:#41574c; padding:5px 10px; border-radius:8px;}
-.nav:hover,.nav.selected {background:#d8e4d8;color:#213e32;}
-.title {font-family:"Inter","Ubuntu",sans-serif;font-size:31px;font-weight:bold;color:#29483e;}
-.heading {font-weight:bold;font-size:17px;color:#345549;}
-.muted {color:#53695f;font-size:13px;}
-.small {font-size:12px;}
-.card,.hero {background:#fffefa;border:1px solid #dedfd4;border-radius:14px;padding:14px;}
-.hero {background-image:linear-gradient(120deg,#e5eee7,#faf0df);border-color:#cbdcd0;padding:22px;}
-.action {border-radius:8px;background:#fffefa;color:#314c3d;border:1px solid #cad7ca;padding:7px 12px;box-shadow:none;}
-.action:hover {background:#edf3ea;}
-.primary {background:#365e50;color:#fff;border-color:#365e50;}
-.primary:hover {background:#294c41;color:#fff;}
-.composer {padding:9px;border:1px solid #bdcbbd; border-radius:12px;background:#fffefa;}
-entry {min-height:30px;}
-.composer entry {background:transparent;border:0;box-shadow:none;}
-.dark,.dark .page {background:#202924;color:#e5eee5;}
-.dark .sidebar,.dark .nav {background:#27372f;color:#e1e9df;border-color:#3a4d40;}
-.dark .nav.selected,.dark .nav:hover {background:#394d40;}
-.dark .card,.dark .composer,.dark .action {background:#2b3930;color:#e0eae1;border-color:#4d6052;}
-.dark .hero {background:#403b32;border-color:#5d5748;}
-.dark .heading,.dark .title,.dark .wordmark,.dark .muted {color:#d6e6d9;}
-.dark .primary {background:#416c56;color:white;}
-.dark .hero {background-image:linear-gradient(110deg,#293d34,#453e32);}
-.dock {background:#203a34;border:1px solid #496159;padding:5px 9px;}
-.dock-title {color:#e3f1df;font-weight:700;margin:0 7px;}
-.dock-button {background:#324c44;color:#fafcf7;border:0;border-radius:9px;padding:5px 9px;box-shadow:none;}
-.dock-button:hover {background:#456557;}
-expander title {padding:7px;color:#496356;}
-.dark expander title {color:#c7d9c9;}
+* {font-family:"DM Sans","Noto Sans",sans-serif;font-size:14px;font-weight:700;}
+window,.page,.content {background-color:#fff;color:#111;}
+.rail {background:#fafafa;border-right:1px solid #dedede;padding:13px 5px;}
+.rail-button,.tool,.composer-tool,.nav,.history-row {background:transparent;color:#242424;border:0;box-shadow:none;text-shadow:none;border-radius:7px;}
+.rail-button {min-width:34px;min-height:36px;padding:3px;border-left:3px solid transparent;}
+.rail-button:hover,.tool:hover,.composer-tool:hover,.history-row:hover {background:#ebebeb;}
+.rail-button.selected {border-left-color:#111;background:#e6e6e6;}
+.sidebar {background:#f7f7f7;border-right:1px solid #e0e0e0;padding:20px 13px;}
+.sidebar-title,.heading,.title,.wordmark,.section-title {font-family:"Montserrat","Noto Sans",sans-serif;font-weight:800;}
+.sidebar-title {font-size:19px;margin:0 3px 4px;}
+.section-title {font-size:12px;color:#585858;margin:7px 3px 1px;}
+.history-row {padding:8px 6px;border-left:3px solid transparent;}
+.history-row.selected {border-left-color:#171717;background:#e5e5e5;}
+.history-row label {font-size:13px;}
+.new-chat,.send,.primary {border:0;background:#141414;color:white;box-shadow:none;text-shadow:none;border-radius:8px;padding:8px 12px;}
+.new-chat:hover,.send:hover,.primary:hover {background:#383838;}
+.topbar {padding:13px 17px;border-bottom:1px solid #e8e8e8;}
+.title {font-size:19px;}
+.heading {font-size:17px;}
+.wordmark {font-size:45px;letter-spacing:-2px;}
+.tool,.composer-tool {padding:4px 7px;min-width:22px;min-height:26px;}
+.composer-tool label {font-size:13px;}
+.muted {color:#606060;font-size:12px;}
+.content {padding:18px 22px;}
+.card,.message-user {background:#f7f7f7;border:1px solid #e6e6e6;border-radius:12px;padding:15px;}
+.message {padding:10px 15px;}
+.message-user .section-title,.message .section-title {margin:0;}
+.action {background:#fff;border:1px solid #d6d6d6;border-radius:7px;padding:7px 11px;color:#171717;box-shadow:none;text-shadow:none;}
+.action:hover {background:#eee;}
+.tabs .action {padding:5px 9px;border-bottom:3px solid transparent;}
+.tabs .action.selected {border-bottom-color:#161616;background:#ededed;}
+.composer {background:#fff;border:1px solid #cfcfcf;border-radius:14px;padding:9px 12px;margin:0 22px 19px;}
+entry {min-height:29px;}
+.composer entry {background:transparent;color:inherit;border:0;box-shadow:none;padding:4px 3px;}
+.dock {background:#fff;color:#131313;border:1px solid #cfcfcf;padding:4px 7px;}
+.dock-title {margin:0 7px;}
+.dock-button {background:transparent;color:inherit;border:0;padding:5px 8px;}
+.dark,.dark .page,.dark .content {background:#0c0c0c;color:#fafafa;}
+.dark .rail {background:#0e0e0e;border-color:#292929;}
+.dark .sidebar {background:#151515;border-color:#303030;}
+.dark .topbar {border-color:#282828;}
+.dark .muted,.dark .section-title {color:#bcbcbc;}
+.dark .rail-button,.dark .history-row,.dark .tool,.dark .composer-tool {color:#fafafa;}
+.dark .rail-button:hover,.dark .history-row:hover,.dark .tool:hover,.dark .composer-tool:hover {background:#262626;}
+.dark .rail-button.selected,.dark .history-row.selected {background:#2b2621;border-left-color:#ff912c;}
+.dark .new-chat,.dark .send,.dark .primary {background:#f4f4f4;color:#131313;}
+.dark .new-chat:hover,.dark .send:hover {background:#dcdcdc;}
+.dark .composer,.dark .card,.dark .message-user,.dark .action {background:#191919;border-color:#3b3b3b;color:#fafafa;}
+.dark .action:hover {background:#292929;}
+.dark .tabs .action.selected {background:#29231f;border-bottom-color:#ff912c;}
+.dark .dock {background:#131313;color:white;border-color:#414141;}
+.dark .dock-button {background:transparent;color:white;}
+.input-hint {color:#676767;font-size:14px;}
+label link,label link:visited {color:#161616;text-decoration:underline;}
+check:checked,scale highlight {background-image:none;background-color:#222;border-color:#222;color:#fff;}
+.dark .input-hint {color:#aaa;}
+.dark label link,.dark label link:visited {color:#fafafa;}
+.dark combobox button,.dark entry,.dark textview text {background:#242424;color:#fafafa;border-color:#4a4a4a;box-shadow:none;text-shadow:none;}
+.dark .composer entry {background:transparent;border:0;}
+.dark check {background-image:none;background-color:#252525;border-color:#666;}
+.dark check:checked,.dark scale highlight {background-image:none;background-color:#ff912c;border-color:#ff912c;color:#101010;}
+.dark scale trough {background:#383838;}
+.dark scale slider {background:#f2f2f2;border-color:#ccc;}

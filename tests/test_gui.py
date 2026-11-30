@@ -92,3 +92,40 @@ class DesktopTests(unittest.TestCase):
                 d.event("listen",job,{"texto":"bancos de dados"});submit.assert_called_with("pesquise bancos de dados")
                 d.event("listen",job,{"texto":"pare tudo"});submit.assert_called_with("pare tudo")
         finally:d.jobs.clear()
+
+    def test_historico_e_resposta_na_conversa_certa(self):
+        d=self.d;d.s.set("tts",False)
+        d.submit("calcule 2+3");first=d.conversation
+        self.assertEqual(d.s.messages(first.id),[("Você","calcule 2+3"),("DK","5")])
+        with patch.object(d,"start"):
+            d.submit("explique a fotossíntese")
+        job=object();d.jobs["execute"]=job
+        try:
+            d.new_chat();second=d.conversation
+            d.event("execute",job,{"text":"As plantas aproveitam a luz."})
+            self.assertIs(d.conversation,second);self.assertEqual(d.chat,[])
+            self.assertEqual(d.s.messages(first.id)[-1],("DK","As plantas aproveitam a luz."))
+            self.assertEqual(len(d.s.chats()),1)
+        finally:d.jobs.clear()
+        from dkai.navigation import Conversation
+        saved=Conversation(first.id,first.title,loaded=False);d.select_chat(saved)
+        self.assertEqual(saved.messages,d.s.messages(first.id));self.assertTrue(saved.context)
+
+    def test_voz_privada_e_titulo_do_historico(self):
+        d=self.d;d.s.set("tts",False);d.from_mic=True
+        d.submit("que horas são");self.assertEqual(len(d.s.chats()),0)
+        d.from_mic=False;d.submit("calcule 1+1")
+        self.assertEqual(d.s.chats()[0]["title"],"calcule 1+1")
+        self.assertEqual(len(d.s.messages(d.conversation.id)),2)
+
+    def test_barra_recolhivel_e_abas(self):
+        d=self.d;d.present();self.assertTrue(d.sidebar.drawer.get_visible())
+        d.sidebar.toggle_history();d.win.show_all()
+        self.assertFalse(d.sidebar.drawer.get_visible());self.assertTrue(d.s.pref("sidebar_closed"))
+        self.assertEqual(set(d.sidebar.buttons),{"Início","Conversas","Segurança","Gamer","Configurações"})
+        d.sidebar.open_history();self.assertTrue(d.sidebar.drawer.get_visible())
+        for tab in ("Geral","Mascote","Áudio","Modelos","Ferramentas"):
+            d.settings_tab=tab;d.show("Configurações")
+            self.assertGreater(len(d.view.get_children()),1)
+        d.s.set("theme","escuro");d.theme()
+        self.assertTrue(d.strip.get_style_context().has_class("dark"))

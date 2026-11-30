@@ -1,5 +1,4 @@
 """Mascote vetorial animado com cache limitado de quadros."""
-import math
 from functools import lru_cache
 from pathlib import Path
 import gi
@@ -10,24 +9,15 @@ STATES=("sentar","dormir","acordar","caminhar","correr","escutar","falar","pensa
 
 @lru_cache(maxsize=96)
 def frame(state,phase,size):
-    svg=(ASSETS/"dk-ai.svg").read_text()
-    w=math.sin(phase*math.pi/4)
-    bob=abs(w)*(7 if state in ("comemorar","correr") else 3 if state=="caminhar" else 1)
-    rot=(5*w if state in ("carinho","feliz","curioso","acordar") else 0)
-    svg=svg.replace('<g id="body"',f'<g id="body" transform="translate(0 {-bob:.2f}) rotate({rot:.2f} 95 130)"')
-    svg=svg.replace('<path id="tail"',f'<path id="tail" transform="rotate({5*w:.2f} 128 130)"')
-    if state in ("dormir","piscar") or state=="sentar" and phase==7:
-        start=svg.index('<g id="eyes"'); end=svg.index('<g fill="#dc9b87"')
-        svg=svg[:start]+'<path d="M63 74 Q70 79 77 73 M105 73 Q112 79 119 72" fill="none"/>'+svg[end:]
-    if state in ("bocejar","falar"):
-        svg=svg.replace('<path id="mouth"',f'<ellipse cx="92" cy="87" rx="4" ry="{3+abs(w)*4:.1f}" fill="#b77874"/><path opacity="0" id="mouth"')
-    marks={"dormir":"z","escutar":"♪","pensar":"…","curioso":"?","alerta":"!","preocupado":"!","carinho":"♥","feliz":"♥","comemorar":"✦","gamer":"🎧","developer":"{}","acordar":"☀"}
-    if state in marks:
-        svg=svg.replace("</svg>",f'<text x="151" y="{34+w*2:.1f}" fill="#537961" font-size="24" font-family="sans-serif">{marks[state]}</text></svg>')
-    loader=GdkPixbuf.PixbufLoader.new_with_type("svg")
-    loader.set_size(size,round(size*160/192))
-    loader.write(svg.encode()); loader.close()
-    return loader.get_pixbuf()
+    poses={"escutar":"escutar","pensar":"pensar","dormir":"dormir","piscar":"piscar",
+           "curioso":"pensar","developer":"pensar","gamer":"escutar","preocupado":"escutar",
+           "feliz":"feliz","carinho":"feliz","comemorar":"feliz","alerta":"escutar"}
+    pose=poses.get(state)
+    if state in ("falar","bocejar"):pose="falar-1" if phase%4<2 else "falar-2"
+    elif state in ("sentar","acordar","caminhar","correr") and phase==7:pose="piscar"
+    asset=ASSETS/"cat"/(pose+".svg") if pose else ASSETS/"dk-ai.svg"
+    pixels=GdkPixbuf.Pixbuf.new_from_file(str(asset))
+    return pixels.scale_simple(size,round(size*18/20),GdkPixbuf.InterpType.NEAREST)
 
 class Cat(Gtk.Image):
     def __init__(self,size=150):

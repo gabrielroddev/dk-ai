@@ -12,10 +12,11 @@ from pathlib import Path
 import gi
 gi.require_version("Gtk","3.0")
 gi.require_version("Gdk","3.0")
-from gi.repository import Gtk,Gdk,Gio,GLib
+from gi.repository import Gtk,Gdk,Gio,GLib,Pango
 from . import core,extensions,models,productivity,system
 from .mascot import ASSETS,Cat,STATES
 from .state import Store
+from .navigation import Conversation,Sidebar,action,app_fonts
 
 PAGES=[
  ("Início","go-home-symbolic"),("Conversas","mail-message-new-symbolic"),("Mascote","face-smile-symbolic"),
@@ -61,13 +62,18 @@ class Desktop:
         self.s=Store()
         from .local_session import LocalSession
         self.engine=LocalSession();self.engine_timer=None;self.typing_timer=None
-        self.jobs={}; self.timers={}; self.chat=[]; self.queue=[]; self.cats=[]; self.floating=None
+        self.jobs={}; self.timers={}; self.queue=[]; self.cats=[]; self.floating=None
         self.compact=None; self.tray=None; self.mic_mode=None; self.closing=False
         self.view_mode="dock"; self.strip=None; self.progress_label=None
         self.partial=""; self.resume_wake=False
         self.spoken_head="";self.speech_tail=""
-        self.local_history=[];self.local_request=None;self.active_tool=None;self.voice_search=False;self.coding_chat=False
-        self.last_state="sentar"; self.page="Início"; self.nav={}
+        self.conversation=Conversation()
+        self.threads=[Conversation(r["id"],r["title"],loaded=False) for r in self.s.chats()]
+        self.job_chat=None;self.job_save=False;self.from_mic=False;self.visible_messages=40
+        self.settings_tab="Geral"
+        self.local_request=None;self.active_tool=None;self.voice_search=False;self.coding_chat=False
+        self.last_state="sentar"; self.page="Início"
+        app_fonts()
         self.win=Gtk.ApplicationWindow(application=app,title="DK AI")
         self.win.set_default_size(940,650); self.win.set_icon_from_file(str(ASSETS/"dk-ai.svg"))
         self.win.connect("delete-event",self.on_delete)
@@ -75,38 +81,38 @@ class Desktop:
         style=Gtk.CssProvider(); style.load_from_path(str(ASSETS/"style.css"))
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),style,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         shell=box(False,0); self.win.add(shell)
-        sidebar=css(box(gap=5),"sidebar"); sidebar.set_size_request(185,-1)
-        pack(shell,sidebar)
-        brand=box(False,5); brand.set_border_width(11); pack(sidebar,brand)
-        pack(brand,Cat(48)); pack(brand,label("DK AI","wordmark"))
-        links=box(gap=2); links.set_border_width(6); pack(sidebar,scroll(links),True)
-        extra=Gtk.Expander(label="Mais ferramentas"); extras=box(gap=2);extra.add(extras)
-        primary={"Início","Conversas","Tarefas e agenda","Memória","Mascote","Configurações"}
-        for title,sym in PAGES:
-            b=css(Gtk.Button(),"nav"); line=box(False,10); b.add(line)
-            pack(line,icon(sym)); pack(line,label(title)); pack(links if title in primary else extras,b)
-            b.connect("clicked",lambda _,v=title:self.show(v)); self.nav[title]=b
-        pack(links,extra)
-        stop=button("■   Parar tudo",self.stop); stop.set_margin_start(9); stop.set_margin_end(9); stop.set_margin_bottom(10)
-        pack(sidebar,stop)
-        main=css(box(gap=12),"page"); main.set_border_width(20); pack(shell,main,True)
-        bar=box(False); pack(main,bar)
-        self.heading=label("Início","title"); pack(bar,self.heading,True)
-        pack(bar,button("Só o gato",lambda:self.switch_view("cat_only")));pack(bar,button("Recolher",lambda:self.switch_view("dock")))
-        self.indicator=label("Microfone desligado","muted"); pack(bar,self.indicator)
-        self.view=box(gap=12); self.scroller=scroll(self.view); pack(main,self.scroller,True)
-        composer=css(box(False,6),"composer"); pack(main,composer)
-        self.input=Gtk.Entry(); self.input.set_placeholder_text("Escreva um pedido para o DK…")
-        self.input.set_max_length(12000); self.input.connect("activate",lambda e:self.enter())
-        pack(composer,self.input,True)
+        self.sidebar=Sidebar(self,shell)
+        main=css(box(gap=0),"page");pack(shell,main,True)
+        bar=css(box(False,8),"topbar");pack(main,bar)
+        self.heading=label("Nova conversa","title");self.heading.set_ellipsize(Pango.EllipsizeMode.END)
+        self.heading.set_line_wrap(False);self.heading.set_max_width_chars(32)
+        pack(bar,self.heading,True)
+        self.indicator=label("Microfone desligado","muted");pack(bar,self.indicator)
+        self.header_stop=action("media-playback-stop-symbolic","Parar tudo",self.stop)
+        pack(bar,self.header_stop);self.header_stop.get_child().show_all();self.header_stop.set_no_show_all(True)
+        pack(bar,action("face-smile-symbolic","Só o mascote",lambda:self.switch_view("cat_only")))
+        pack(bar,action("go-top-symbolic","Recolher para a barra",lambda:self.switch_view("dock")))
+        self.view=css(box(gap=12),"content");self.scroller=scroll(self.view);pack(main,self.scroller,True)
+        self.composer=css(box(gap=8),"composer");pack(main,self.composer)
+        self.input=Gtk.Entry();self.input.get_accessible().set_name("Mensagem")
+        self.input.set_max_length(12000);self.input.connect("activate",lambda e:self.enter())
+        field=Gtk.Overlay();field.add(self.input);pack(self.composer,field)
+        hint=label("Escreva uma mensagem…","input-hint");hint.set_margin_start(6)
+        hint.set_halign(Gtk.Align.START);field.add_overlay(hint);field.set_overlay_pass_through(hint,True)
+        hint.set_no_show_all(True);hint.show()
+        self.input.connect("changed",lambda entry:hint.set_visible(not entry.get_text()))
+        tools=box(False,4);pack(self.composer,tools)
         self.input.connect("changed",self.typing)
         if importlib.util.find_spec("dkai.modules.developer"):
-            pack(composer,button("Código",self.code_dialog))
+            pack(tools,action("utilities-terminal-symbolic","Código",self.code_dialog,"composer-tool",True))
             self.input.connect("paste-clipboard",self.paste_code)
-        pack(composer,button("Falar",lambda:self.listen(False)))
-        pack(composer,button("Enviar",self.enter,True))
-        self.setup_tray(); self.theme(); self.show("Início")
-        self.build_strip()
+        pack(tools,action("audio-input-microphone-symbolic","Falar",lambda:self.listen(False),"composer-tool",True))
+        pack(tools,action("system-search-symbolic","Pesquisar por voz",lambda:self.listen(search=True)))
+        pack(tools,action("media-playback-stop-symbolic","Parar tudo",self.stop))
+        send=action("go-up-symbolic","Enviar",self.enter,"send",True)
+        tools.pack_end(send,False,False,0)
+        self.composer.show_all();self.composer.set_no_show_all(True)
+        self.setup_tray();self.build_strip();self.theme();self.show("Início")
         self.switch_view("dock")
         self.tick_id=GLib.timeout_add(300,self.animate)
         self.due_id=GLib.timeout_add_seconds(5,self.reminders)
@@ -195,9 +201,15 @@ class Desktop:
         return False
     def theme(self):
         dark=self.s.pref("theme")=="escuro"
-        ctx=self.win.get_style_context()
-        (ctx.add_class if dark else ctx.remove_class)("dark")
+        for window in (self.win,self.strip,self.floating,self.compact):
+            if window:
+                ctx=window.get_style_context()
+                (ctx.add_class if dark else ctx.remove_class)("dark")
         Gtk.Settings.get_default().set_property("gtk-application-prefer-dark-theme",dark)
+    def dialog_theme(self,dialog):
+        if self.s.pref("theme")=="escuro":css(dialog,"dark")
+        return dialog
+
     def enter(self):
         v=self.input.get_text().strip()
         if v:
@@ -219,7 +231,7 @@ class Desktop:
         text=self.input.get_text().strip()
         if text and "execute" not in self.jobs:
             tool=core.plan(self.s,text).tool
-            if tool in ("local","snippet"):self.warm_model(tool=="snippet" or models.code_question(text,self.coding_chat))
+            if tool in ("local","snippet"):self.warm_model(tool=="snippet" or models.code_question(text,self.conversation.coding))
         return False
 
     def warm_model(self,coding):
@@ -237,6 +249,7 @@ class Desktop:
     def code_dialog(self,initial="",prompt=""):
         self.warm_model(True)
         d=Gtk.Dialog(title="Perguntar sobre código",transient_for=self.win,modal=True)
+        self.dialog_theme(d)
         d.add_button("Cancelar",Gtk.ResponseType.CANCEL)
         d.add_button("Analisar",Gtk.ResponseType.OK)
         d.set_default_size(620,420)
@@ -259,6 +272,7 @@ class Desktop:
 
     def ask(self,title,initial="",secret=False):
         d=Gtk.Dialog(title=title,transient_for=self.win,modal=True)
+        self.dialog_theme(d)
         d.add_button("Cancelar",Gtk.ResponseType.CANCEL); d.add_button("Salvar",Gtk.ResponseType.OK)
         e=Gtk.Entry(text=initial);e.set_visibility(not secret);e.set_width_chars(42);e.set_activates_default(True)
         d.set_default_response(Gtk.ResponseType.OK);d.get_content_area().set_border_width(12);d.get_content_area().add(e)
@@ -267,6 +281,7 @@ class Desktop:
     def confirm(self,text):
         d=Gtk.MessageDialog(transient_for=self.win,modal=True,message_type=Gtk.MessageType.QUESTION,
             buttons=Gtk.ButtonsType.CANCEL,text="Permitir esta ação?")
+        self.dialog_theme(d)
         d.format_secondary_text(text);d.add_button("Parar tudo",101);d.add_button("Autorizar uma vez",Gtk.ResponseType.OK)
         answer=d.run(); d.destroy()
         if answer==101:self.stop()
@@ -274,16 +289,53 @@ class Desktop:
     def pick(self,title,folder=False,save=False):
         action=Gtk.FileChooserAction.SAVE if save else Gtk.FileChooserAction.SELECT_FOLDER if folder else Gtk.FileChooserAction.OPEN
         d=Gtk.FileChooserDialog(title=title,transient_for=self.win,action=action)
+        self.dialog_theme(d)
         d.add_button("Cancelar",Gtk.ResponseType.CANCEL); d.add_button("Selecionar",Gtk.ResponseType.OK)
         if save: d.set_do_overwrite_confirmation(True)
         p=d.get_filename() if d.run()==Gtk.ResponseType.OK else None
         d.destroy()
         return p
-    def notice(self,text):
-        self.append("DK",str(text))
-        self.show("Conversas")
-    def append(self,who,content):
-        self.chat.append((who,content)); self.chat=self.chat[-36:]
+    @property
+    def chat(self):
+        return self.conversation.messages
+
+    @property
+    def local_history(self):
+        return self.conversation.context
+
+    def new_chat(self):
+        self.select_chat(Conversation())
+
+    def select_chat(self,thread):
+        if not thread.loaded:
+            thread.messages=self.s.messages(thread.id)
+            thread.context=[{"role":"user" if who=="Você" else "assistant","content":body}
+                            for who,body in thread.messages if who in ("DK","Você")][-4:]
+            thread.loaded=True
+        self.conversation.draft=self.input.get_text()
+        self.conversation=thread;self.visible_messages=40
+        self.input.set_text(thread.draft);self.input.set_position(-1)
+        self.show("Conversas" if thread.messages else "Início")
+        self.input.grab_focus()
+
+    def notice(self,text,thread=None,save=None):
+        thread=thread or self.conversation
+        self.append("DK",str(text),thread,save)
+        if thread is self.conversation:self.show("Conversas")
+
+    def append(self,who,content,thread=None,save=None):
+        thread=thread or self.conversation
+        if save is None:save=not self.from_mic or self.s.pref("transcripts")
+        title=" ".join(content.split())[:52] if who=="Você" else "Conversa"
+        if save:
+            # Um pedido falado privado nunca vira título de uma conversa salva depois.
+            if thread.id is None:thread.title=title
+            thread.id=self.s.save_message(thread.id,thread.title,who,content)
+        if not thread.title:thread.title=title if save else "Conversa por voz"
+        thread.messages.append((who,content))
+        if thread in self.threads:self.threads.remove(thread)
+        self.threads.insert(0,thread);self.sidebar.refresh()
+
     def call(self,fn):
         try: fn()
         except Exception as e:self.notice(str(e) or type(e).__name__)
@@ -361,9 +413,6 @@ class Desktop:
             self.append("Você",request)
             answer=core.execute(self.s,request)
             self.notice(answer);self.say_answer(answer,p.tool)
-            if "execute" in self.jobs:
-                self.progress_label=label(self.partial or "Preparando resposta…","muted")
-                pack(self.view,self.progress_label);self.progress_label.show()
             return
         if p.tool in ("silent","gamer_on","zomboid","gamer_off"):
             self.kill("speak")
@@ -385,8 +434,10 @@ class Desktop:
         self.kill("speak")
         self.partial="";self.progress_label=None
         self.spoken_head="";self.speech_tail=""
+        self.job_chat=self.conversation;self.job_save=not self.from_mic or self.s.pref("transcripts")
         self.append("Você",request);self.show("Conversas");self.last_state="pensar"
-        self.coding_chat=p.tool in ("snippet","explain") or (p.tool=="local" and models.code_question(p.arg,self.coding_chat))
+        self.coding_chat=p.tool in ("snippet","explain") or (p.tool=="local" and models.code_question(p.arg,self.conversation.coding))
+        self.conversation.coding=self.coding_chat
         self.active_tool=p.tool
         status="Pesquisando…" if p.tool=="search" else "Lendo o código…" if p.tool in ("snippet","explain") else "Preparando resposta…"
         self.indicator.set_text(status);self.strip_status.set_text(status)
@@ -404,6 +455,7 @@ class Desktop:
         if self.jobs.get(kind) is not p:return
         if kind=="execute" and "contexto" in obj:
             self.coding_chat=True
+            if self.job_chat:self.job_chat.coding=True
             self.local_request=obj["contexto"]
             return
         if "parte" in obj:
@@ -416,7 +468,9 @@ class Desktop:
             if self.progress_label and self.progress_label.get_parent():
                 self.progress_label.set_text(self.partial.replace("[end of text]","").strip() or "Preparando resposta…")
             return
-        if "erro" in obj:self.notice(obj["erro"]);self.last_state="preocupado";return
+        if "erro" in obj:
+            self.notice(obj["erro"],self.job_chat if kind=="execute" else None,self.job_save if kind=="execute" else False)
+            self.last_state="preocupado";return
         if kind=="listen" and "mic" in obj:
             if self.active_tool:return
             state={"ativo":"● Ouvindo…","fala":"● Ouvindo sua voz…","transcrevendo":"Entendendo…",
@@ -430,12 +484,16 @@ class Desktop:
                 self.kill("listen")
             if self.voice_search and core.plan(self.s,text).tool not in ("search","stop","panel","dock","hide","cat_only"):
                 text="pesquise "+text
-            self.submit(text)
+            self.from_mic=True
+            try:self.submit(text)
+            finally:self.from_mic=False
         if kind=="execute" and "text" in obj:
+            thread=self.job_chat or self.conversation
             if self.local_request:
-                self.local_history=(self.local_history+[{"role":"user","content":self.local_request},{"role":"assistant","content":obj["text"]}])[-4:]
+                thread.context=(thread.context+[{"role":"user","content":self.local_request},{"role":"assistant","content":obj["text"]}])[-4:]
                 self.local_request=None
-            self.notice(obj["text"]);self.last_state="feliz"
+            self.progress_label=None;self.job_chat=None
+            self.notice(obj["text"],thread,self.job_save);self.last_state="feliz"
             answer=obj["text"].strip()
             if self.spoken_head and answer.startswith(self.spoken_head):
                 tail=answer[len(self.spoken_head):].strip()
@@ -463,7 +521,10 @@ class Desktop:
         if timer:=self.timers.pop(kind,None):GLib.source_remove(timer)
         self.jobs.pop(kind,None)
         if kind=="listen":self.mic_mode=None
-        if kind=="execute":self.active_tool=None
+        if kind=="execute":
+            self.active_tool=None;self.job_chat=None
+            if self.progress_label:
+                self.progress_label.destroy();self.progress_label=None
         if kind=="speak" and self.speech_tail:
             tail,self.speech_tail=self.speech_tail,""
             self.say_answer(tail)
@@ -556,14 +617,20 @@ class Desktop:
         self.s.close();self.win.destroy();self.app.quit()
     def show(self,title):
         if self.closing:return
-        self.page=title;self.heading.set_text(title)
-        for k,b in self.nav.items():
-            ctx=b.get_style_context()
-            (ctx.add_class if k==title else ctx.remove_class)("selected")
+        self.page=title
+        composer_visible=title not in ("Configurações","Modelos","Mascote","Permissões","Atividade","Atualizações","Módulos")
+        self.composer.set_visible(composer_visible);self.header_stop.set_visible(not composer_visible)
+        heading={"Início":"Nova conversa","Conversas":self.conversation.title or "Nova conversa","Segurança":"Ciber"}.get(title,title)
+        self.heading.set_text(heading)
+        self.sidebar.refresh()
+        self.progress_label=None
         for w in self.view.get_children():w.destroy()
         self.cats=[c for c in self.cats if c.get_parent() is not None and c.get_toplevel() is self.floating]
         from .panels import render
         self.call(lambda:render(self,title)) if title!="Conversas" else render(self,title)
+        if title=="Conversas" and self.job_chat is self.conversation and "execute" in self.jobs:
+            self.progress_label=label(self.partial or "Preparando resposta…","muted")
+            pack(self.view,self.progress_label)
         self.view.show_all()
         if title=="Conversas":
             adj=self.scroller.get_vadjustment()

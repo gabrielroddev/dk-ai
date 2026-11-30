@@ -10,7 +10,7 @@ case "$edition" in
 esac
 packages=()
 for name in "${names[@]}"; do
-    file="$folder/dk-ai-${name}_0.1.2_all.deb"
+    file="$folder/dk-ai-${name}_0.1.3_all.deb"
     test -f "$file" || { echo "Pacote ausente: $file" >&2; exit 1; }
     packages+=("$(realpath "$file")")
 done

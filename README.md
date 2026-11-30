@@ -1,10 +1,18 @@
 # DK AI
 
-Assistente pessoal em português para Linux Mint, com interface GTK 3, mascote felino, voz offline e comandos locais. Versão 0.1.2.
+Assistente pessoal em português para Linux Mint, com interface GTK 3, mascote felino, voz offline e comandos locais. Versão 0.1.3.
 
 ![Painel inicial do DK AI](docs/inicio.png)
 
 ![Barra compacta](docs/barra.png)
+
+## Painel e histórico
+
+Use o primeiro ícone da barra esquerda para recolher ou expandir a lista. **Nova conversa** inicia um chat. Clique em um título do histórico para retomá-lo. As conversas de texto ficam salvas nesta conta Linux. Para guardar também os pedidos por voz, ative **Configurações → Áudio → Salvar transcrições**.
+
+A engrenagem no rodapé reúne tema, mascote, áudio, modelos e ferramentas. Os títulos usam Montserrat ExtraBold e os textos usam DM Sans Bold, incluídas no aplicativo.
+
+![Histórico no tema escuro](docs/historico-escuro.png)
 
 ## Barra e comandos de voz
 
@@ -12,7 +20,7 @@ O DK abre em uma barra centralizada no topo do monitor principal no X11. Clique 
 
 **Parar** na barra e **Parar tudo** no painel interrompem os trabalhos do DK, a fala e a escuta. O DK responde à hora e à data com o relógio local. A conversa com llama.cpp exibe a resposta durante a geração. Para perguntas que exigem outro modelo, o painel Modelos permite usar um provedor remoto com confirmação por mensagem.
 
-A voz neural brasileira Faber usa o Piper local. Em uma nova instalação, execute `bash scripts/instalar-faber.sh` e selecione **Configurações → Voz → Faber**. Sem o modelo instalado, o DK usa a voz eSpeak. [Modelo Faber](https://huggingface.co/rhasspy/piper-voices/tree/main/pt/pt_BR/faber/medium)
+A voz neural brasileira Faber usa o Piper local. Em uma nova instalação, execute `bash scripts/instalar-faber.sh` e selecione **Configurações → Áudio → Faber**. Sem o modelo instalado, o DK usa a voz eSpeak. [Modelo Faber](https://huggingface.co/rhasspy/piper-voices/tree/main/pt/pt_BR/faber/medium)
 
 ## Abrir
 
@@ -20,7 +28,7 @@ Procure **DK AI** no menu de aplicativos ou execute `dk-ai`. Peça **quanto de m
 
 ## Pesquisa e código
 
-Diga **“Me dá o link do GitHub”** ou **“Pesquise sobre bancos de dados SQLite em Python”**. Em **Pesquisar** na barra ou **Conversas → Pesquisar por voz**, basta falar o assunto. O DK mostra títulos, trechos e links clicáveis. A consulta explícita segue para o DuckDuckGo e, se necessário, para o Bing. O áudio é reconhecido no computador. Em modo offline, sites do catálogo continuam disponíveis e as outras consultas geram um link para abrir no navegador.
+Diga **“Me dá o link do GitHub”** ou **“Pesquise sobre bancos de dados SQLite em Python”**. Em **Pesquisar** na barra ou na lupa do campo de mensagem, basta falar o assunto. O DK mostra títulos, trechos e links clicáveis. A consulta explícita segue para o DuckDuckGo e, se necessário, para o Bing. O áudio é reconhecido no computador. Em modo offline, sites do catálogo continuam disponíveis e as outras consultas geram um link para abrir no navegador.
 
 Clique em **Código** ao lado do campo de mensagem, cole um trecho e escreva sua pergunta. Em **Developer → Selecionar código**, você pode analisar um arquivo autorizado. Faça perguntas de acompanhamento na mesma conversa. O DK também indica linhas e erros de sintaxe em Python. Para instalar o modelo de código opcional, execute `python3 scripts/runtime.py codigo` (download de 2,1 GB). Ele usa o motor llama.cpp da instalação local. [Qwen2.5-Coder-3B-Instruct](https://huggingface.co/Qwen/Qwen2.5-Coder-3B-Instruct-GGUF)
 
@@ -55,7 +63,7 @@ O complemento `./scripts/instalar-desktop-local.sh` instala ferramentas de OCR e
 
 ### Pacotes Debian
 
-Baixe e extraia o [instalador com os oito pacotes Debian](distribuicao/DK-AI-0.1.2-linux-mint.zip). Com os arquivos na mesma pasta, execute:
+Baixe e extraia o [instalador com os oito pacotes Debian](distribuicao/DK-AI-0.1.3-linux-mint.zip). Com os arquivos na mesma pasta, execute:
 
 ```sh
 bash instalar-deb.sh security .

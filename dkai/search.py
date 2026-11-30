@@ -1,6 +1,7 @@
 """Pesquisa explícita. Somente a consulta digitada ou reconhecida sai do computador."""
 import re
 from html.parser import HTMLParser
+from . import __version__
 from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree
@@ -82,7 +83,7 @@ class Results(HTMLParser):
             self.snippet = None
 
 def fetch(url):
-    req = Request(url, headers={"User-Agent":"Mozilla/5.0 (compatible; DK-AI/0.1.2)", "Accept-Language":"pt-BR,pt;q=0.9"})
+    req = Request(url, headers={"User-Agent":f"Mozilla/5.0 (compatible; DK-AI/{__version__})", "Accept-Language":"pt-BR,pt;q=0.9"})
     with urlopen(req, timeout=4) as resp:
         data = resp.read(512001)
     if len(data)>512000:

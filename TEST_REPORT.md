@@ -59,3 +59,9 @@ Os 49 testes passaram com o Python do Mint e GTK em Xvfb. Uma gravação de voz 
 O atualizador preservou alterações locais e passou em testes de migração das edições Security 0.1.1 e Lite 0.1.0. Uma segunda aplicação alterou zero arquivos. Os oito pacotes Debian 0.1.2 passaram pela verificação dos hashes.
 
 O Qwen2.5-Coder-3B local identificou o resultado `[4, 16]` ao filtrar os pares de `[2, 5, 8]` e multiplicá-los por dois. Na continuação, identificou a saída `[]` para uma lista só de ímpares. Na primeira consulta, o painel recebeu a estrutura do código em 0,01 s e a resposta completa em 78,85 s. Na seguinte, o primeiro texto gerado chegou em 5,34 s e a resposta completa em 18,57 s.
+
+## Atualização 0.1.3
+
+Todos os 52 testes passaram no Python do Mint. A validação cobriu abrir e recolher o histórico, retomar conversas do banco local, trocar de conversa enquanto uma resposta é gerada e manter fora do histórico salvo os pedidos por voz quando as transcrições estão desativadas.
+
+As capturas GTK da tela inicial, da conversa em tema escuro e das configurações do mascote confirmaram a composição dos dois temas. O Pango carregou Montserrat ExtraBold e DM Sans Bold a partir do pacote. O instalador Debian inclui as fontes, suas licenças e as expressões do gato.

@@ -1,0 +1,94 @@
+{
+  "dkai/__init__.py": [
+    "dbe6de26d104b3ebb05a9a3873382cd9f97df27c36fdc07c8e21670fb496c3e6",
+    "1d3cbfe2d6abf3101b6fca9ebcb1ee653c56eae7364116adeabde5526c7359e7"
+  ],
+  "dkai/desktop.py": [
+    "8960a293bda4e3abb61ad325a5dc7ba9672ea507fb9d22411c31d6432772d2d9",
+    "359ad84df5828e9ff6868dbce90e6528af77caf045c0e302cb33289cf8709f51"
+  ],
+  "dkai/mascot.py": [
+    "970eed12f73f0cc3aca394c69f018992f092f88d42b259bf74af0f51dc21a710",
+    "0d2dde41f0804305ae688ec16e5abedc84e04172652f35951e739ab839d72d4a"
+  ],
+  "dkai/navigation.py": [
+    null,
+    "6260a6180e47a3cbf62c8636274f113e6a4807ffad3c277053c0fedb64380ba9"
+  ],
+  "dkai/panels.py": [
+    "bfc82b288d3bf5c761dc38d96a000b5683d862905a2286363a323c2dbf87c660",
+    "8453d0f225e1097ccb54745563f05dcc0acfdc6a807180e3de42cde77bec4fc6"
+  ],
+  "dkai/resources/cat/dormir.svg": [
+    null,
+    "6d85978a8e59b692bbc12dd48b898ff82951b60041a12647ddd6d827ef18b94e"
+  ],
+  "dkai/resources/cat/escutar.svg": [
+    null,
+    "68f33e5f10cf32ad28d59aaedb0b72c0771cfe290760e7ca527a01418ddb38bb"
+  ],
+  "dkai/resources/cat/falar-1.svg": [
+    null,
+    "4341e2fa27741b2dbdadc6640c10bf0fba8a077c55b64320e8c0b479fdb15ff5"
+  ],
+  "dkai/resources/cat/falar-2.svg": [
+    null,
+    "bb53d47a81c1b8f6ad4f6fb113e05ae2fd67df45d27790484e9b8fb6d2ea1d23"
+  ],
+  "dkai/resources/cat/feliz.svg": [
+    null,
+    "0cad481578efb1b41219c22b49680ad4cc59af3cc260d087a7f30bfedf574479"
+  ],
+  "dkai/resources/cat/pensar.svg": [
+    null,
+    "b034bde5f620c6c567a001aa047509e3a1cc94edf6e6f7a9c18b43eb2f183ed5"
+  ],
+  "dkai/resources/cat/piscar.svg": [
+    null,
+    "39afa97dbcf882fea166f110ea85bfb3fb781cc65c8f5f4f1b8fc3352d0b72c1"
+  ],
+  "dkai/resources/dk-ai.svg": [
+    "a6a29a1a966e1c13e6155b1fb5a2ee34553209a9511e34642e75eb01c4819606",
+    "2c5a81ee33b878aa85f63557294332335e19c220c118e1ebebdfeb7c474bd1ab"
+  ],
+  "dkai/resources/fonts/DM-Sans-Bold.ttf": [
+    null,
+    "2a8e7f713ee79fbccdef3cef5c787aff47580299f7da60144961e7db2ec08211"
+  ],
+  "dkai/resources/fonts/DM-Sans-OFL.txt": [
+    null,
+    "7ec15e79c59bc14b86436a17e5eb7926b46cbcaeb08e1a7e6c110b415e6eb2a2"
+  ],
+  "dkai/resources/fonts/Montserrat-ExtraBold.ttf": [
+    null,
+    "f0123e28dc0c4cac86559d1ffe587dded6ec57a4819956f56fcf6ad31d696eed"
+  ],
+  "dkai/resources/fonts/Montserrat-OFL.txt": [
+    null,
+    "861d64229728cd65a98d119612c12769582574d1a092f0b63c8b0fd474e7065f"
+  ],
+  "dkai/resources/style.css": [
+    "8c439f54e67985de9d9ac91e559a539b0baa59d8192006995c5a443e1bbbaef3",
+    "1ba37a3e88e84fcab23493b2c92b1e65edeae6f821904cf9e951665717eab023"
+  ],
+  "dkai/search.py": [
+    "03c2856353a86e12ed29aa415d636c54a06f78250de8e75d9002d5e2a8f0b64b",
+    "08d7d84adc1c28e7b0a1afd83e03746131b540feb57617988201d2e8e7753fcc"
+  ],
+  "dkai/state.py": [
+    "ece81b18ee95e0ad8f99a7abdd105f5eda0fe1a97e4deda06d6234bf9c6f15e3",
+    "239b3b6c5727276bbcb93edf8fa0df2671cba0aa0eba3e023419f9d51e65cbc0"
+  ],
+  "scripts/atualizar-usuario.py": [
+    "044f617b9e3cf5bfd91f079ef900eac703feb84385cacc694348216eab587bcb",
+    "b6dd59c41b50167703154e589306b29e53dbfef142c810375e46da3210c160d3"
+  ],
+  "scripts/empacotar.py": [
+    "3a431c09a71f2ecc6723abcc0350e0d6c2f7cb5df49a08179646c46382cdaa93",
+    "d42a1bd5326f57c1dee8ddb25396867d8c2ab53bc76aca418ab0c83bf93f2175"
+  ],
+  "scripts/instalar-deb.sh": [
+    "df3cd639f5bc3329c026b259e227799ebc6ba668b4b0c8f19492def6b145153d",
+    "a6418f479710fe7dd791d3d232ca7824426e5de3d75b4511b0543deda977ca43"
+  ]
+}

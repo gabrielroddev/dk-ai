@@ -6,7 +6,7 @@ import tempfile
 import shutil
 import subprocess
 ROOT=Path(__file__).resolve().parent.parent
-VERSION="0.1.2"
+VERSION="0.1.3"
 MODULES={"developer":"developer","gamer":"gamer","security":"defesa","investigation":"investigacao"}
 DEPS="python3 (>= 3.10), python3-gi, gir1.2-gtk-3.0, python3-psutil, librsvg2-common"
 def write(path,data,mode=0o644):
