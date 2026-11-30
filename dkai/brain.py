@@ -20,7 +20,8 @@ PROVIDERS = {
     ),
 }
 PROMPT = """Você é DK. Converse em português do Brasil como um amigo, com frases curtas e tom caloroso.
-Comece com uma reação breve e variada, como Certo, então..., Hmm, olha... ou Entendi, é assim...
+Comece com uma reação breve que combine com a pergunta e emende a resposta na mesma frase.
+Varie a abertura de acordo com o que a pessoa acabou de dizer.
 Use interjeições com naturalidade. Responda em até duas frases, salvo pedido de detalhes.
 Se o assunto for longo, dê uma parte curta e pergunte se a pessoa quer continuar.
 Ao explicar um texto, diga o essencial com suas palavras, sem ler ou repetir o original.
@@ -75,7 +76,13 @@ def fallback(store, messages, on_text):
         path = engine.prepare(base, model, context_size=8192)
         if not path:
             raise ValueError("Estou sem internet e o Llama três B ainda não está instalado.")
-        return reply(path, messages, on_text)
+        recent = [m["content"] for m in messages if m["role"] == "assistant"][-2:]
+        opening = next(r for r in REACTIONS if not any(a.startswith(r+"…") for a in recent))+"… "
+        if on_text:
+            on_text(opening)
+        instruction = PROMPT + f" A abertura «{opening.strip()}» já foi dita. Continue com o conteúdo."
+        messages = [{"role":"system","content":instruction}, *messages[1:]]
+        return opening + reply(path, messages, on_text)
     finally:
         engine.close()
 
@@ -123,7 +130,7 @@ def answer(store, prompt, history=(), on_text=None):
 
     def forward(part):
         nonlocal result, pending, count
-        if not result:
+        if not result and part.rstrip() in {r+"…" for r in REACTIONS}:
             result = part
             if on_text:
                 on_text(part)
@@ -174,22 +181,9 @@ def generate(store, prompt, history, on_text):
             raise ValueError("A conversa online está pausada em Modelos.")
         raise ValueError(f"Defina {key} para conversar com {provider.capitalize()}.")
 
-    recent = [m["content"] for m in turns if m["role"] == "assistant"][-2:]
-    preferred = (REACTIONS[2], *REACTIONS[:2]) if "expli" in prompt.casefold() else REACTIONS
-    opening = next(r for r in preferred if not any(a.startswith(r + "…") for a in recent)) + "… "
-    instruction = (
-        PROMPT
-        + f" A abertura «{opening.strip()}» já foi dita. Continue direto com o conteúdo, sem repetir a abertura."
-    )
-    messages = [
-        {"role": "system", "content": instruction},
-        *turns,
-        {"role": "user", "content": prompt},
-    ]
-    if on_text:
-        on_text(opening)
+    messages = [{"role":"system","content":PROMPT}, *turns, {"role":"user","content":prompt}]
     if local:
-        return opening + fallback(store, messages, on_text)
+        return fallback(store, messages, on_text)
     body = {"model": cfg[provider], "messages": messages, "stream": True}
     if provider == "groq" and "gpt-oss" in cfg[provider]:
         body.update(reasoning_effort="low", max_completion_tokens=512, include_reasoning=False)
@@ -210,7 +204,7 @@ def generate(store, prompt, history, on_text):
         ) from None
     except (urllib.error.URLError, OSError) as error:
         if not isinstance(getattr(error, "reason", error), ssl.SSLError) and offline():
-            return opening + fallback(store, messages, on_text)
+            return fallback(store, messages, on_text)
         raise ValueError("Não consegui conectar ao provedor de conversa.") from None
     with response:
-        return opening + stream(response, on_text)
+        return stream(response, on_text)

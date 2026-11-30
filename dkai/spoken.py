@@ -18,18 +18,12 @@ IGNORED = re.compile(
 ABBREVIATION = re.compile(r"(?:\b(?:sr|sra|dr|dra|prof|art|pág|ex)|\b[A-Z])\.$", re.I)
 
 REACTIONS = ("Certo, então", "Hmm, olha", "Entendi, é assim")
-REACTION = re.compile(
-    r"^\s*(" + "|".join(map(re.escape, REACTIONS)) + r")(?:\.{3}|…|[,!?]|\.(?!\.))(?=\s|$)", re.I
-)
 
 
 def sentences(text, final=False):
     protected = [m.span() for m in IGNORED.finditer(text)]
     chunks = []
-    reaction = REACTION.match(text)
-    start = reaction.end() if reaction else 0
-    if reaction:
-        chunks.append(reaction[0].strip())
+    start = 0
     for m in re.finditer(r"[.!?…]+(?=\s|$)|\n\s*\n", text):
         if m.start() < start or any(a <= m.start() < b for a, b in protected):
             continue

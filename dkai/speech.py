@@ -55,11 +55,14 @@ async def edge(text, voice, rate, emit, on_word=None):
     decoder = av.CodecContext.create("mp3", "r")
     converter = av.AudioResampler(format="s16", layout="mono", rate=RATE)
 
-    def output(packets):
-        for packet in packets:
-            for frame in decoder.decode(packet):
-                for pcm in converter.resample(frame):
-                    emit(bytes(pcm.planes[0])[: pcm.samples * 2])
+    def output(frames):
+        for frame in frames:
+            for pcm in converter.resample(frame):
+                emit(bytes(pcm.planes[0])[:pcm.samples*2])
+
+    def decode(data):
+        for packet in decoder.parse(data):
+            output(decoder.decode(packet))
 
     comm = edge_tts.Communicate(
         text, voice, rate=rate, connect_timeout=3, receive_timeout=6, boundary="WordBoundary"
@@ -68,10 +71,11 @@ async def edge(text, voice, rate, emit, on_word=None):
     async def receive():
         async for part in comm.stream():
             if part["type"] == "audio":
-                output(decoder.parse(part["data"]))
+                decode(part["data"])
             elif part["type"] == "WordBoundary" and on_word:
                 on_word(part["text"], (part["offset"] + part["duration"]) / 10_000_000)
-        output(decoder.parse(b""))
+        decode(b"")
+        output(decoder.decode(None))
         for pcm in converter.resample(None):
             emit(bytes(pcm.planes[0])[: pcm.samples * 2])
 
@@ -174,14 +178,7 @@ def generate(lines, online, emit):
         if any(c.isalnum() for c in remaining):
             for block in piper(remaining):
                 emit(block)
-        pause = (
-            0.28
-            if text.endswith(("...", "…"))
-            else 0.12
-            if text.endswith((".", "!", "?"))
-            else 0.055
-        )
-        emit(bytes(2 * round(RATE * pause)))
+
 
 
 def play(lines, volume, online=True):

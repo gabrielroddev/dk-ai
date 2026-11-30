@@ -46,14 +46,14 @@ class VoicePipeline(unittest.TestCase):
                     for i in range(26)
                 ]
                 self.assertEqual(
-                    brain.answer(self.s, "Oi", history, parts.append), "Certo, então… Tudo bem."
+                    brain.answer(self.s, "Oi", history, parts.append), "Tudo bem."
                 )
                 req = opener.return_value.open.call_args.args[0]
                 payload = json.loads(req.data)
                 self.assertEqual(req.full_url, url)
                 self.assertTrue(payload["stream"])
                 self.assertEqual(len(payload["messages"]), 22)
-                self.assertEqual(parts, ["Certo, então… ", "Tudo ", "bem."])
+                self.assertEqual(parts, ["Tudo ", "bem."])
 
     def test_duas_frases_salvo_pedido_de_detalhes(self):
         def provider(store, prompt, history, on_text):
@@ -70,6 +70,59 @@ class VoicePipeline(unittest.TestCase):
                 chunks = []
                 self.assertEqual(brain.answer(self.s, prompt, on_text=chunks.append), expected)
                 self.assertEqual("".join(chunks), expected)
+
+    def test_ativacao_natural_e_pergunta(self):
+        from dkai.voice import wake_command
+        for called in ("E aí, DK?", "E aí e cá", "Ei, DK!"):
+            self.assertEqual(wake_command(called, "Ei DK"), "")
+        self.assertEqual(wake_command("E aí, dê cá, o que é CPU?", "ei dk"), "o que é CPU?")
+        self.assertIsNone(wake_command("E aí, tudo bem?", "ei dk"))
+        self.assertIsNone(wake_command("E aí, DK?", "Olá, gato"))
+
+    def test_silencio_ruido_e_eco_do_pedido_de_repeticao(self):
+        from dkai import voice
+        samples=[None, "", "", voice.REPEAT, None, "E aí, DK?", "Que horas são?", "", ""]
+        events=[]
+        with (
+            patch("dkai.echo.Microphone"),
+            patch.object(dictation, "recognizer"),
+            patch.object(dictation, "utterance", side_effect=samples+[EOFError()]),
+            patch.object(dictation, "emit", side_effect=lambda k,v:events.append((k,v))),
+            self.assertRaises(EOFError),
+        ):
+            voice.listen(volume=0)
+        self.assertEqual([event for event in events if event[0]!="mic"], [
+            ("repetir",voice.REPEAT), ("texto","Que horas são?"), ("repetir",voice.REPEAT)
+        ])
+
+    def test_abertura_na_mesma_frase(self):
+        text = "Certo, então, vamos por partes."
+        self.assertEqual(spoken.sentences(text), ([text], ""))
+        def provider(store,prompt,history,on_text):
+            on_text("Uma. Duas. Três.")
+        with patch.object(brain,"generate",provider):
+            self.assertEqual(brain.answer(self.s, "Conta."), "Uma. Duas.")
+
+    @unittest.skipUnless(find_spec("numpy"), "requer o ambiente de voz")
+    def test_eco_acumulado_nao_oculta_quem_fala_por_cima(self):
+        import numpy as np
+        from dkai.echo import Microphone
+        rng=np.random.default_rng(5)
+        reference=rng.integers(-3000,3001,(10,320),dtype=np.int16)
+        with tempfile.TemporaryFile() as monitor:
+            monitor.write(reference.tobytes())
+            monitor.seek(0)
+            mic=Microphone()
+            with patch.object(mic,"process",side_effect=[None,monitor]),patch("shutil.which",return_value="parec"),mic:
+                if mic.reference is None:self.skipTest("requer SpeexDSP")
+                for frame in reference[:5]:
+                    self.assertEqual(mic.clean(frame.tobytes()),bytes(640))
+                near=(8000*np.sin(2*np.pi*200*np.arange(320)/16000)).astype(np.int16)
+                retained=[]
+                for frame in reference[5:]:
+                    cleaned=mic.clean((frame+near).tobytes())
+                    retained.append(np.max(np.abs(np.frombuffer(cleaned,dtype="<i2"))))
+                self.assertGreater(max(retained),500)
 
     def test_stream_interrompido(self):
         with self.assertRaisesRegex(ValueError, "interrompida"):
@@ -114,7 +167,7 @@ class VoicePipeline(unittest.TestCase):
             patch("dkai.brain.offline", return_value=True),
             patch("dkai.brain.fallback", return_value="Estou aqui.") as local,
         ):
-            self.assertEqual(brain.answer(self.s, "oi"), "Certo, então… Estou aqui.")
+            self.assertEqual(brain.answer(self.s, "oi"), "Estou aqui.")
             local.assert_called_once()
 
     def test_dez_trocas_por_conversa(self):

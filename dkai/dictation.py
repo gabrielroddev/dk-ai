@@ -113,7 +113,7 @@ def segment(stream,volume,detector,clean,announce,decoder):
     silence=max(15,min(100,round(settings().getfloat("entrada","silencio")/.02)))
     while time.monotonic()<deadline:
         if not select.select([stream],[],[],.25)[0]:continue
-        chunk=os.read(stream.fileno(),3200)
+        chunk=os.read(stream.fileno(),640-len(pending))
         if not chunk:raise ValueError("O dispositivo de áudio encerrou a captura.")
         if first:
             emit("mic","ativo")

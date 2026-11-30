@@ -74,16 +74,14 @@ class Microphone:
         if not self.reference:
             return frame
         try:
-            self.pending.extend(os.read(self.reference.fileno(), FRAME * 12))
+            self.pending.extend(os.read(self.reference.fileno(), FRAME-len(self.pending)))
         except BlockingIOError:
             pass
-        if len(self.pending) > FRAME * 4:
-            del self.pending[: len(self.pending) // FRAME * FRAME - FRAME * 3]
-        ref = bytes(self.pending[:FRAME])
-        if len(ref) == FRAME:
-            del self.pending[:FRAME]
+        if len(self.pending)==FRAME:
+            ref=bytes(self.pending)
+            self.pending.clear()
         else:
-            ref = bytes(FRAME)
+            ref=bytes(FRAME)
         self.lib.speex_echo_cancellation(self.state, frame, ref, self.output)
         np = self.np
         self.speaker[:-320] = self.speaker[320:]

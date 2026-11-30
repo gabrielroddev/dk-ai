@@ -51,14 +51,25 @@ def transcribe(path):
         if f.getnframes()>16000*60:raise ValueError("Use trechos de até um minuto.")
         return dictation.decode(dictation.wav(f.readframes(f.getnframes()))) or "Pode repetir, por favor?"
 
+REPEAT = "Pode repetir, por favor?"
+
+def normalized(text):
+    folded=unicodedata.normalize("NFKD",text.casefold())
+    return " ".join(re.findall(r"\w+", "".join(c for c in folded if not unicodedata.combining(c))))
+
 def wake_command(text,wake):
-    def norm(s):
-        return " ".join(re.sub(r"[^\w ]"," ",unicodedata.normalize("NFKD",s.lower()).encode("ascii","ignore").decode()).split())
-    keys=[norm(wake)]
-    if keys==["ei dk"]: keys+=["ei de ca","ei de que","ei de ka","ei dica","ei deka","ei deca"]
-    phrase=norm(text)
-    for key in keys:
-        if phrase==key or phrase.startswith(key+" "): return phrase[len(key):].strip()
+    key=normalized(wake)
+    if not key:return None
+    keys={key}
+    if key in {"ei dk","e ai dk"}:
+        keys.update(f"{hello} {name}" for hello in ("ei","e ai")
+                    for name in ("dk","d k","de ca","de que","de ka","deka","deca","dica","e ca"))
+        if normalized(text)=="e de ca":return ""
+    words=list(re.finditer(r"\w+",text))
+    for size in range(1,min(len(words),max(len(alias.split()) for alias in keys))+1):
+        end=words[size-1].end()
+        if normalized(text[:end]) in keys:
+            return text[end:].lstrip(" \t\r\n,.!?:;—–-")
     return None
 
 def listen(wake=None,volume=80):
@@ -72,13 +83,32 @@ def listen(wake=None,volume=80):
             recent=deque(maxlen=800)
             armed=not wake
             first=True
+            retry_pending=False
+
+            def deliver(text):
+                nonlocal retry_pending
+                if text is None:return
+                if not text:
+                    if not retry_pending:
+                        dictation.emit("repetir",REPEAT)
+                        retry_pending=True
+                    return
+                if retry_pending and normalized(text) in ("pode repetir","pode repetir por favor"):
+                    return
+                retry_pending=False
+                dictation.emit("texto",text)
+
             while True:
                 if not armed:
                     dictation.emit("mic","ativação")
+                    frame=bytearray()
                     while True:
-                        chunk=os.read(microphone.stream.fileno(),640)
+                        chunk=os.read(microphone.stream.fileno(),640-len(frame))
                         if not chunk:raise ValueError("O microfone foi desconectado.")
-                        if len(chunk)==640:chunk=microphone.clean(chunk)
+                        frame.extend(chunk)
+                        if len(frame)<640:continue
+                        chunk=microphone.clean(bytes(frame))
+                        frame.clear()
                         recent.append(chunk)
                         phrase=r.feed(chunk)
                         if not phrase:continue
@@ -87,17 +117,22 @@ def listen(wake=None,volume=80):
                         if command is None and phrase in ("abra","minimize","apenas o mascote","parar tudo","pare tudo","barra compacta"):
                             dictation.emit("texto",phrase);continue
                         if command is not None:
+                            retry_pending=False
                             if command:
                                 ready.result()
                                 spoken=dictation.decode(dictation.wav(frames))
                                 request=wake_command(spoken,wake)
-                                if request:dictation.emit("texto",request)
-                                else:dictation.emit("repetir","Pode repetir, por favor?")
+                                if request!="":
+                                    deliver(spoken if request is None else request)
                             armed=True;first=not bool(command);break
                 ready.result()
                 text=dictation.utterance(microphone.stream,volume,microphone.clean,first)
-                if text:dictation.emit("texto",text)
-                elif text=="" or first:dictation.emit("repetir","Pode repetir, por favor?")
+                request=wake_command(text,wake or "ei dk") if text else None
+                if request=="":
+                    retry_pending=False
+                    dictation.emit("mic","ativo")
+                else:
+                    deliver(text if request is None else request)
                 if text is None and wake:armed=False
                 first=False
         finally:
