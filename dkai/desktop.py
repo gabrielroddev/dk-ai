@@ -7,14 +7,16 @@ import signal
 import subprocess
 import sys
 import threading
-from datetime import datetime
-from pathlib import Path
+from queue import Queue
+from collections import deque
+from . import voice_config,brain
+from .spoken import sentences
 import gi
 gi.require_version("Gtk","3.0")
 gi.require_version("Gdk","3.0")
 from gi.repository import Gtk,Gdk,Gio,GLib,Pango
-from . import core,extensions,models,productivity,system
-from .mascot import ASSETS,Cat,STATES
+from . import core,models,productivity
+from .mascot import ASSETS,Cat
 from .state import Store
 from .navigation import Conversation,Sidebar,action,app_fonts
 
@@ -65,8 +67,8 @@ class Desktop:
         self.jobs={}; self.timers={}; self.queue=[]; self.cats=[]; self.floating=None
         self.compact=None; self.tray=None; self.mic_mode=None; self.closing=False
         self.view_mode="dock"; self.strip=None; self.progress_label=None
-        self.partial=""; self.resume_wake=False
-        self.spoken_head="";self.speech_tail=""
+        self.partial="";self.voice_buffer="";self.speech_feed=None
+        self.dialogues={};self.shortcut=Gtk.accelerator_parse(voice_config.settings()["entrada"]["atalho"])
         self.conversation=Conversation()
         self.threads=[Conversation(r["id"],r["title"],loaded=False) for r in self.s.chats()]
         self.job_chat=None;self.job_save=False;self.from_mic=False;self.visible_messages=40
@@ -196,7 +198,7 @@ class Desktop:
         self.switch_view("panel")
     def key(self,win,event):
         if event.keyval==Gdk.KEY_Escape: self.stop(); return True
-        if event.state & Gdk.ModifierType.CONTROL_MASK and event.keyval==Gdk.KEY_space:
+        if event.keyval==self.shortcut[0] and event.state & Gtk.accelerator_get_default_mod_mask()==self.shortcut[1]:
             self.listen(False); return True
         return False
     def theme(self):
@@ -231,7 +233,7 @@ class Desktop:
         text=self.input.get_text().strip()
         if text and "execute" not in self.jobs:
             tool=core.plan(self.s,text).tool
-            if tool in ("local","snippet"):self.warm_model(tool=="snippet" or models.code_question(text,self.conversation.coding))
+            if tool=="snippet":self.warm_model(True)
         return False
 
     def warm_model(self,coding):
@@ -339,18 +341,23 @@ class Desktop:
     def call(self,fn):
         try: fn()
         except Exception as e:self.notice(str(e) or type(e).__name__)
-    def start(self,kind,payload,timeout,chat_socket=None):
-        p=subprocess.Popen([sys.executable,"-m","dkai.worker"],cwd=ASSETS.parent.parent,stdin=subprocess.PIPE,
+    def start(self,kind,payload,timeout,chat_socket=None,feed=None):
+        python=voice_config.interpreter() if kind in ("listen","speak") else sys.executable
+        p=subprocess.Popen([python,"-m","dkai.worker"],cwd=ASSETS.parent.parent,stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,start_new_session=True,
             env={**os.environ,**({"DKAI_CHAT_SOCKET":chat_socket} if chat_socket else {})})
         self.jobs[kind]=p
-        def read():
+        def write():
             try:
                 with p.stdin:
-                    try:
-                        p.stdin.write(json.dumps(payload)+"\n")
-                    except BrokenPipeError:
-                        return
+                    p.stdin.write(json.dumps(payload)+"\n");p.stdin.flush()
+                    if feed is not None:
+                        for phrase in iter(feed.get,None):
+                            p.stdin.write(json.dumps(phrase)+"\n");p.stdin.flush()
+            except (BrokenPipeError,ValueError):pass
+        threading.Thread(target=write,daemon=True).start()
+        def read():
+            try:
                 for line in p.stdout:
                     try: obj=json.loads(line)
                     except ValueError: continue
@@ -365,9 +372,11 @@ class Desktop:
     def expired(self,kind,p):
         if self.jobs.get(kind) is p:
             self.timers.pop(kind,None);self.kill(kind)
-            if kind=="execute":self.unload()
+            if kind=="execute":self.close_speech();self.unload()
             self.notice("O trabalho excedeu o limite de tempo.")
     def kill(self,kind):
+        if kind=="speak" and self.speech_feed is not None:
+            self.speech_feed.put(None);self.speech_feed=None
         if timer:=self.timers.pop(kind,None):GLib.source_remove(timer)
         p=self.jobs.pop(kind,None)
         if p:
@@ -390,8 +399,7 @@ class Desktop:
         return False
 
     def stop(self):
-        self.queue.clear();self.continuous=False;self.resume_wake=False
-        self.spoken_head="";self.speech_tail=""
+        self.queue.clear();self.voice_buffer=""
         self.partial="";self.local_request=None;self.progress_label=None;self.active_tool=None
         active=bool(self.jobs)
         for k in list(self.jobs):self.kill(k)
@@ -433,22 +441,29 @@ class Desktop:
             self.s.activity(p.tool,"recusado");return
         self.kill("speak")
         self.partial="";self.progress_label=None
-        self.spoken_head="";self.speech_tail=""
+        self.voice_buffer=""
         self.job_chat=self.conversation;self.job_save=not self.from_mic or self.s.pref("transcripts")
         self.append("Você",request);self.show("Conversas");self.last_state="pensar"
-        self.coding_chat=p.tool in ("snippet","explain") or (p.tool=="local" and models.code_question(p.arg,self.conversation.coding))
+        followup=p.tool=="chat" and self.conversation.coding and models.code_question(p.arg,True)
+        self.coding_chat=p.tool in ("snippet","explain") or followup
         self.conversation.coding=self.coding_chat
-        self.active_tool=p.tool
+        self.active_tool="code_followup" if followup else p.tool
         status="Pesquisando…" if p.tool=="search" else "Lendo o código…" if p.tool in ("snippet","explain") else "Preparando resposta…"
         self.indicator.set_text(status);self.strip_status.set_text(status)
         self.progress_label=label(status,"muted")
         pack(self.view,self.progress_label);self.progress_label.show()
-        self.local_request=p.arg if p.tool in ("local","snippet","explain","search") else None
+        self.local_request=p.arg if p.tool in ("chat","snippet","explain","search") else None
         chat_socket=None
-        if p.tool in ("local","snippet","explain") and self.s.pref("provider")!="ollama" and not self.s.pref("gamer"):
+        if self.coding_chat and self.s.pref("provider")!="ollama" and not self.s.pref("gamer"):
             if self.engine_timer:GLib.source_remove(self.engine_timer);self.engine_timer=None
             chat_socket=self.prepare_model(self.coding_chat)
-        self.start("execute",{"op":"execute","text":request,"consent":consent,"history":self.local_history if p.tool=="local" else [],
+        history=self.local_history if followup else []
+        if self.active_tool=="chat":
+            if self.conversation not in self.dialogues:
+                self.dialogues[self.conversation]=deque(brain.history(self.s.db,self.conversation.id),maxlen=20)
+            history=list(self.dialogues[self.conversation])
+            self.open_speech()
+        self.start("execute",{"op":"execute","text":request,"consent":consent,"history":history,"codigo_local":followup,
                               "delay":4 if p.tool=="type" else 1 if p.tool=="screen" else 0},145,chat_socket)
         if p.tool in ("type","screen"):self.win.iconify()
     def event(self,kind,p,obj):
@@ -460,52 +475,76 @@ class Desktop:
             return
         if "parte" in obj:
             self.partial+=obj["parte"]
-            if self.active_tool=="local" and not self.spoken_head and not self.coding_chat and self.s.pref("tts") and not self.s.pref("silent"):
-                sentence=re.match(r"^([^\n`*]{12,240}?[.!?])(?=\s)",self.partial.lstrip())
-                if sentence:
-                    self.spoken_head=sentence.group(1)
-                    self.say_answer(self.spoken_head)
+            if self.active_tool=="chat":
+                parts,self.voice_buffer=sentences(self.voice_buffer+obj["parte"])
+                for part in parts:self.queue_phrase(part)
             if self.progress_label and self.progress_label.get_parent():
                 self.progress_label.set_text(self.partial.replace("[end of text]","").strip() or "Preparando resposta…")
             return
         if "erro" in obj:
+            if kind=="execute":self.close_speech()
             self.notice(obj["erro"],self.job_chat if kind=="execute" else None,self.job_save if kind=="execute" else False)
             self.last_state="preocupado";return
+        if kind=="listen" and "repetir" in obj:
+            self.say_answer(obj["repetir"]);self.indicator.set_text(obj["repetir"]);return
         if kind=="listen" and "mic" in obj:
-            if self.active_tool:return
+            if obj["mic"]=="fala":
+                self.interrupt_reply()
+            elif self.active_tool or "speak" in self.jobs:return
             state={"ativo":"● Ouvindo…","fala":"● Ouvindo sua voz…","transcrevendo":"Entendendo…",
-                   "ativação":"Aguardando Ei DK"}.get(obj["mic"],"● Ouvindo…")
+                   "ativação":"Aguardando ativação"}.get(obj["mic"],"● Ouvindo…")
             self.indicator.set_text(state);self.strip_status.set_text(state);self.last_state="escutar"
         if kind=="listen" and obj.get("texto"):
             text=obj["texto"]
             if self.s.pref("transcripts"):self.s.add("transcrição",text)
-            if self.mic_mode=="contínua":
-                # A confirmação e o sintetizador ocorrem com a escuta suspensa.
-                self.kill("listen")
             if self.voice_search and core.plan(self.s,text).tool not in ("search","stop","panel","dock","hide","cat_only"):
                 text="pesquise "+text
+            self.voice_search=False
             self.from_mic=True
             try:self.submit(text)
             finally:self.from_mic=False
         if kind=="execute" and "text" in obj:
             thread=self.job_chat or self.conversation
+            if self.active_tool=="chat" and self.local_request:
+                turns=self.dialogues.setdefault(thread,deque(maxlen=20))
+                turns.extend(({"role":"user","content":self.local_request},{"role":"assistant","content":obj["text"]}))
+                if self.job_save and thread.id:brain.remember(self.s.db,thread.id,self.local_request,obj["text"])
             if self.local_request:
                 thread.context=(thread.context+[{"role":"user","content":self.local_request},{"role":"assistant","content":obj["text"]}])[-4:]
                 self.local_request=None
             self.progress_label=None;self.job_chat=None
             self.notice(obj["text"],thread,self.job_save);self.last_state="feliz"
             answer=obj["text"].strip()
-            if self.spoken_head and answer.startswith(self.spoken_head):
-                tail=answer[len(self.spoken_head):].strip()
-                if "speak" in self.jobs:self.speech_tail=tail
-                elif tail:self.say_answer(tail)
+            if self.active_tool=="chat" and self.partial:
+                for part in sentences(self.voice_buffer,final=True)[0]:self.queue_phrase(part)
+                self.close_speech()
             else:self.say_answer(answer,self.active_tool)
 
+    def interrupt_reply(self):
+        self.kill("speak")
+        if self.active_tool=="chat":
+            self.kill("execute");self.job_chat=None;self.local_request=None;self.active_tool=None
+            if self.progress_label:self.progress_label.destroy();self.progress_label=None
+        self.voice_buffer=""
+
+    def open_speech(self):
+        if not self.s.pref("tts") or self.s.pref("silent") or self.s.pref("gamer"):return
+        if self.speech_feed is None:
+            self.speech_feed=Queue()
+            self.start("speak",{"op":"speak"},205,feed=self.speech_feed)
+
+    def queue_phrase(self,phrase):
+        self.open_speech()
+        if self.speech_feed is None:return
+        self.speech_feed.put(phrase)
+        self.last_state="falar";self.strip_status.set_text("Falando…");self.indicator.set_text("Falando…")
+
+    def close_speech(self):
+        if self.speech_feed is not None:
+            self.speech_feed.put(None);self.speech_feed=None
+
     def say_answer(self,answer,tool=None):
-        if not self.s.pref("tts") or self.s.pref("silent") or self.s.pref("gamer"):
-            return
-        if self.mic_mode=="ativação":
-            self.resume_wake=True;self.kill("listen")
+        self.kill("speak")
         if tool=="search":
             lines=answer.split("\n\n")[0].splitlines()
             answer=" ".join(line for line in lines if not core.search.safe_url(line))
@@ -513,9 +552,8 @@ class Desktop:
         elif tool in ("snippet","explain"):
             answer=re.sub(r"```.*?(?:```|$)","",answer.split("\n\nL1 ·")[0],flags=re.S)
             answer=answer.replace("*","").replace("`","").strip() or "Deixei a análise na conversa."
-        self.kill("speak");self.start("speak",{"op":"speak","text":answer},205)
-        self.last_state="falar"
-        self.strip_status.set_text("Falando…");self.indicator.set_text("Falando…")
+        for phrase in sentences(answer,final=True)[0]:self.queue_phrase(phrase)
+        self.close_speech()
     def finished(self,kind,p,code):
         if self.jobs.get(kind) is not p:return
         if timer:=self.timers.pop(kind,None):GLib.source_remove(timer)
@@ -525,40 +563,34 @@ class Desktop:
             self.active_tool=None;self.job_chat=None
             if self.progress_label:
                 self.progress_label.destroy();self.progress_label=None
-        if kind=="speak" and self.speech_tail:
-            tail,self.speech_tail=self.speech_tail,""
-            self.say_answer(tail)
-        if kind in ("speak","execute","listen") and self.resume_wake and not self.jobs and not self.s.pref("gamer"):
-            self.resume_wake=False;self.listen(True)
+        if kind=="speak":self.close_speech()
         if kind=="execute" and self.engine.process is not None:
             if self.engine_timer:GLib.source_remove(self.engine_timer)
             self.engine_timer=GLib.timeout_add_seconds(180,self.release_idle)
         if kind=="execute" and self.queue:self.next_job()
-        if kind in ("speak","execute") and getattr(self,"continuous",False) and not self.jobs and not self.s.pref("gamer"):
-            self.listen(False,True)
         if "execute" not in self.jobs:
             if "listen" not in self.jobs:
                 state="Falando…" if "speak" in self.jobs else "DK AI"
                 self.strip_status.set_text(state)
                 self.indicator.set_text(state if "speak" in self.jobs else "Microfone desligado")
-            elif self.mic_mode=="ativação":
-                self.strip_status.set_text("Aguardando Ei DK");self.indicator.set_text("Aguardando Ei DK")
+            elif "speak" not in self.jobs:
+                state="Aguardando ativação" if self.mic_mode=="ativação" else "● Ouvindo…"
+                self.strip_status.set_text(state);self.indicator.set_text(state)
     def next_job(self):
         if self.queue and "execute" not in self.jobs:self.submit(self.queue.pop(0))
-    def listen(self,wake=False,continuous=False,search=False):
-        self.resume_wake=False
+    def listen(self,wake=False,search=False):
         previous=self.mic_mode
         if "listen" in self.jobs:
-            self.kill("listen");self.continuous=False
-            if (wake and previous=="ativação") or (not wake and previous!="ativação" and self.voice_search==search):return
-        self.resume_wake=previous=="ativação" and not wake and not continuous
-        self.voice_search=search
+            self.kill("listen")
+            if (wake==(previous=="ativação")) and self.voice_search==search:return
         if self.s.pref("gamer"):
             self.notice("O reconhecimento de voz está pausado pelo Modo Gamer.");return
-        self.kill("speak");self.continuous=continuous
-        self.mic_mode="ativação" if wake else "contínua" if continuous else "manual"
+        self.interrupt_reply()
+        self.voice_search=search
+        self.mic_mode="ativação" if wake else "conversa"
         self.indicator.set_text("Abrindo microfone…");self.strip_status.set_text("Abrindo microfone…")
-        self.start("listen",{"op":"listen","wake":self.s.pref("wake") if wake else None},0 if wake else 75)
+        phrase=voice_config.settings()["entrada"].get("ativacao") or self.s.pref("wake")
+        self.start("listen",{"op":"listen","wake":phrase if wake else None},0)
     def animate(self):
         animate=self.s.pref("animations") and not self.s.pref("gamer")
         for cat in self.cats:
@@ -607,7 +639,7 @@ class Desktop:
             if cat in self.cats:self.cats.remove(cat)
         w.connect("destroy",clear);self.cats.append(cat);w.show_all()
     def quit(self):
-        self.closing=True;self.continuous=False;self.resume_wake=False
+        self.closing=True
         self.unload()
         if self.strip:self.strip.destroy()
         for k in list(self.jobs):self.kill(k)

@@ -46,6 +46,10 @@ def model(tmp,dest,cache,version):
     filename="qwen.gguf" if version=="0.5b" else "qwen15.gguf"
     gguf=obtain(filename,tmp,cache)
     shutil.copyfile(gguf,dest/"qwen.gguf")
+    engine(tmp,dest,cache)
+    (dest/"versao.txt").write_text("Qwen2.5-"+version+"-Instruct Q4_K_M · llama.cpp b7830\n")
+
+def engine(tmp,dest,cache):
     # O arquivo oficial contém outros utilitários. Extraia apenas o motor CPU e suas bibliotecas.
     lib=dest/"llama";lib.mkdir()
     with tarfile.open(obtain("llama.tar.gz",tmp,cache)) as archive:
@@ -57,7 +61,6 @@ def model(tmp,dest,cache,version):
                 if name in ("llama-completion","llama-server"):(lib/name).chmod(0o700)
             elif member.issym() and member.linkname==Path(member.linkname).name:
                 (lib/name).symlink_to(member.linkname)
-    (dest/"versao.txt").write_text("Qwen2.5-"+version+"-Instruct Q4_K_M · llama.cpp b7830\n")
 
 def main():
     p=argparse.ArgumentParser();p.add_argument("kind",choices=["voz","modelos","codigo"]);p.add_argument("--modelo",choices=["0.5b","1.5b"],default="1.5b")

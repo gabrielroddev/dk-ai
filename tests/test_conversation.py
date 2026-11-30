@@ -20,7 +20,7 @@ class Conversation(unittest.TestCase):
             self.assertEqual(core.plan(self.store,phrase),core.Plan("search","GitHub"))
         self.assertEqual(core.plan(self.store,"buscar arquivo relatório").tool,"find")
         self.assertEqual(core.plan(self.store,"nota pesquise sobre mim").tool,"note")
-        self.assertEqual(core.plan(self.store,"o que é uma árvore?").tool,"local")
+        self.assertEqual(core.plan(self.store,"o que é uma árvore?").tool,"chat")
 
     def test_offline_links(self):
         with patch("dkai.search.fetch",side_effect=AssertionError):

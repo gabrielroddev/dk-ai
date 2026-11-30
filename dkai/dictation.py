@@ -12,25 +12,36 @@ import time
 import wave
 from collections import deque
 from shutil import which
-from pathlib import Path
-from .state import data_dir
+from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
+from .voice_config import runtime,settings
 
-def directory():
-    return Path(os.getenv("DKAI_WHISPER") or data_dir()/"ditado")
+def model_name():
+    value=settings()["entrada"]["modelo"].strip()
+    if value=="auto":
+        calibration=runtime()/"asr-model"
+        value=calibration.read_text().strip() if calibration.is_file() else "base"
+    if value not in ("base","tiny"):raise ValueError("Escolha auto, base ou tiny em voz.ini.")
+    return value
 
-def ready():
-    base=directory()
-    return (base/"whisper-cli").is_file() and (base/"modelo.bin").is_file()
+@lru_cache(maxsize=1)
+def recognizer(name):
+    from faster_whisper import WhisperModel
+    return WhisperModel(str(runtime()/name),device="cpu",compute_type="int8",
+                        cpu_threads=min(3,os.cpu_count() or 1),local_files_only=True)
 
-def decode(audio):
-    base=directory()
-    with wave.open(io.BytesIO(audio)) as recording:
-        seconds = recording.getnframes() / recording.getframerate()
-    context = min(1500,max(320,math.ceil((seconds+2)*50)))
-    p=subprocess.run([str(base/"whisper-cli"),"-m",str(base/"modelo.bin"),"-t","3","-l","pt",
-        "--prompt","DK, GitHub, Linux Mint, Python, SQLite, YouTube.","-ac",str(context),"-nt","-np","-ng","-otxt","-bs","1","-bo","1","-f","-"],input=audio,capture_output=True,timeout=45)
-    if p.returncode:raise ValueError("Falha no reconhecimento Whisper local.")
-    text=" ".join(p.stdout.decode(errors="replace").strip().split())
+def decode(audio,name=None):
+    import numpy as np
+    with wave.open(io.BytesIO(audio)) as wavfile:
+        pcm=np.frombuffer(wavfile.readframes(wavfile.getnframes()),dtype="<i2").astype(np.float32)/32768
+    model=recognizer(name or model_name())
+    segments,_=model.transcribe(pcm,language="pt",vad_filter=True,beam_size=1,
+                                hotwords="CPU, GPU, RAM, Linux, DK",without_timestamps=True,
+                                vad_parameters={"min_silence_duration_ms":350,"speech_pad_ms":140},
+                                temperature=0,condition_on_previous_text=False)
+    parts=list(segments)
+    if not parts or any(p.avg_logprob < -1.05 or p.no_speech_prob>.70 for p in parts):return ""
+    text=" ".join(p.text.strip() for p in parts).strip()
     return re.sub(r"^esquise\b","Pesquise",text,flags=re.I)
 
 def wav(frames):
@@ -84,11 +95,13 @@ class VoiceDetector:
     def __exit__(self,*_):
         if self.handle:self.lib.WebRtcVad_Free(self.handle)
 
-def utterance(stream,volume):
-    with VoiceDetector() as detector:
-        return segment(stream,volume,detector)
+def utterance(stream,volume,clean=None,announce=True):
+    with VoiceDetector() as detector,ThreadPoolExecutor(max_workers=1) as decoder:
+        return segment(stream,volume,detector,clean,announce,decoder)
 
-def segment(stream,volume,detector):
+def segment(stream,volume,detector,clean,announce,decoder):
+    speculative=None
+    running=None
     # 20 ms por quadro. O pré-roll mantém a primeira sílaba mesmo quando ela é fraca.
     lead=deque(maxlen=10)
     frames=bytearray()
@@ -97,17 +110,19 @@ def segment(stream,volume,detector):
     deadline=time.monotonic()+18
     pending=bytearray()
     first=True
+    silence=max(15,min(100,round(settings().getfloat("entrada","silencio")/.02)))
     while time.monotonic()<deadline:
         if not select.select([stream],[],[],.25)[0]:continue
         chunk=os.read(stream.fileno(),3200)
         if not chunk:raise ValueError("O dispositivo de áudio encerrou a captura.")
         if first:
             emit("mic","ativo")
-            cue(volume)
+            if announce:cue(volume)
             first=False
         pending.extend(chunk)
         while len(pending)>=640:
             frame=bytes(pending[:640]);del pending[:640]
+            if clean:frame=clean(frame)
             samples=array.array("h",frame)
             rms=math.sqrt(sum(v*v for v in samples)/len(samples))
             active=detector.active(frame,rms,floor)
@@ -119,28 +134,20 @@ def segment(stream,volume,detector):
                 frames.extend(b"".join(lead));lead.clear()
             frames.extend(frame)
             if active:
+                if speculative is not None:speculative.cancel();speculative=None
                 voiced+=1
                 quiet=0
-                if voiced==7:
+                if voiced==5:
                     emit("mic","fala")
                     deadline=time.monotonic()+25
             else:quiet+=1
-            if quiet<40 and len(frames)<32000*24:continue
-            if voiced>=7:
+            if voiced>=5 and quiet==7 and (running is None or running.done()):
+                running=speculative=decoder.submit(decode,wav(frames))
+            if quiet<silence and len(frames)<32000*24:continue
+            if voiced>=5:
                 emit("mic","transcrevendo")
                 if quiet>8:del frames[-(quiet-8)*640:]
-                return decode(wav(frames))
+                return speculative.result() if speculative is not None else decode(wav(frames))
             frames.clear()
             quiet=voiced=0
-    return ""
-
-def capture(volume=80):
-    if not which("arecord"):raise ValueError("Instale alsa-utils para capturar o microfone.")
-    with subprocess.Popen(["arecord","-q","-t","raw","-f","S16_LE","-r","16000","-c","1"],
-                          stdout=subprocess.PIPE,stderr=subprocess.DEVNULL) as recorder:
-        try:
-            text=utterance(recorder.stdout,volume)
-            if not text:raise ValueError("Não ouvi a pergunta. Toque em Falar para tentar de novo.")
-            emit("texto",text)
-        finally:
-            recorder.kill()
+    return None

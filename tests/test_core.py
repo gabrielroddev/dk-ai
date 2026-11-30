@@ -30,7 +30,7 @@ class Commands(unittest.TestCase):
 
     def test_ram_real(self):self.assertIn("GiB",self.run_cmd("ram"))
     def test_sem_shell(self):
-        self.assertEqual(core.plan(self.s,"abra a Steam; rm -rf nada").tool,"local")
+        self.assertEqual(core.plan(self.s,"abra a Steam; rm -rf nada").tool,"chat")
         self.assertEqual(core.plan(self.s,"nota: DK, reiniciar computador").tool,"note")
     def test_calculadora(self):
         self.assertEqual(self.run_cmd("calcule (2+3)*4"),"20")
@@ -121,7 +121,7 @@ class Commands(unittest.TestCase):
         with self.assertRaises(ValueError):self.run_cmd("rotina ao iniciar desligar computador",True)
     def test_extensao_inativa(self):
         p=Path(__file__).resolve().parents[1]/"packaging/exemplo-extensao.json";extensions.install(self.s,p)
-        self.assertEqual(core.plan(self.s,"resumo do pc").tool,"local")
+        self.assertEqual(core.plan(self.s,"resumo do pc").tool,"chat")
         with self.s.db:self.s.db.execute("update extensions set active=1")
         self.assertEqual(core.plan(self.s,"resumo do pc").tool,"monitor")
     def test_nuvem(self):

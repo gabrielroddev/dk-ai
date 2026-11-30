@@ -1,5 +1,4 @@
 import argparse
-import json
 import os
 import sys
 from pathlib import Path
@@ -53,14 +52,21 @@ def main(argv=None):
     args=parser.parse_args(argv)
     if os.geteuid()==0:parser.exit(1,"Execute o DK com sua conta de usuário.\n")
     if not(args.comando or args.diagnostico or args.transcrever or args.falar):return app_gui(args.background)
+    if args.transcrever or args.falar:
+        from .voice_config import interpreter
+        python=interpreter()
+        if sys.executable!=python:
+            os.execv(python,[python,str(Path(__file__).resolve().parents[1]/"main.py"),*(sys.argv[1:] if argv is None else argv)])
     s=Store()
     try:
         if args.transcrever:
             from .voice import transcribe
             print(transcribe(args.transcrever))
         elif args.falar:
-            from .speech import speak
-            speak(args.falar,s.pref("speed"),s.pref("volume"),s.pref("voice"))
+            from .speech import play
+            from .spoken import sentences
+            from .voice_config import online_allowed
+            play(sentences(args.falar,final=True)[0],s.pref("volume"),online_allowed(s))
         else:
             text=args.comando or "sistema"
             plan=core.plan(s,text)

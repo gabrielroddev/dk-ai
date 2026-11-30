@@ -1,11 +1,8 @@
 """Roteamento determinístico e verificação de autorização no executor."""
 import importlib
-import json
 import re
 import unicodedata
 from dataclasses import dataclass
-from datetime import datetime
-from pathlib import Path
 from . import extensions, files, models, productivity as prod, system, search
 
 @dataclass(frozen=True)
@@ -71,7 +68,7 @@ HELP="""Comandos locais
 • pesquise sobre ASSUNTO · me dê o link do GitHub
 • abrir site https://… · modo silencioso · pare tudo
 • rotina ao iniciar editor, tarefas · nuvem TEXTO
-Uma pergunta livre usa a IA local."""
+Uma pergunta livre usa o provedor de conversa."""
 
 def norm(t):
     return "".join(c for c in unicodedata.normalize("NFD",t.lower()) if not unicodedata.combining(c))
@@ -98,9 +95,7 @@ def plan(store,request):
         return Plan("snippet",s)
     term=search.query(s,flat)
     if term is not None: return Plan("search",term)
-    if store.pref("cloud_chat") and not store.pref("offline") and not store.pref("gamer"):
-        return Plan("remote",s)
-    return Plan("local",s)
+    return Plan("chat",s)
 
 def confirmation(store,p):
     label=APPROVAL.get(p.tool)
@@ -112,7 +107,7 @@ def confirmation(store,p):
 
 class Consent(ValueError): pass
 
-def execute(store,request,approved=False,history=(),on_text=None,on_context=None):
+def execute(store,request,approved=False,history=(),on_text=None,on_context=None,code_followup=False):
     p=plan(store,request)
     try:
         if reason:=confirmation(store,p):
@@ -122,7 +117,7 @@ def execute(store,request,approved=False,history=(),on_text=None,on_context=None
             if store.pref("disabled_"+name): raise ValueError("Módulo desativado em Módulos.")
             try: module=importlib.import_module(".modules."+name,__package__)
             except ModuleNotFoundError: raise ValueError("Instale o módulo "+name+".") from None
-        result=perform(store,p,module,history,on_text,on_context)
+        result=perform(store,p,module,history,on_text,on_context,code_followup)
     except Consent:
         store.activity(p.tool,"aguarda confirmação")
         raise
@@ -132,7 +127,7 @@ def execute(store,request,approved=False,history=(),on_text=None,on_context=None
     store.activity(p.tool,"concluído")
     return result
 
-def perform(s,p,m,history=(),on_text=None,on_context=None):
+def perform(s,p,m,history=(),on_text=None,on_context=None,code_followup=False):
     t,a=p.tool,p.arg
     if t in ("clock","date"):
         from .clockinfo import clock_text
@@ -217,5 +212,8 @@ def perform(s,p,m,history=(),on_text=None,on_context=None):
     if t=="snippet": return m.snippet(s,a,on_text,on_context)
     if t=="git": return m.git_status(s,a)
     if t=="remote": return models.remote(s,a)
-    if t=="local": return models.local(s,a,history,on_text)
+    if t=="chat":
+        if code_followup:return models.local(s,a,history,on_text,coding=True)
+        from .brain import answer
+        return answer(s,a,history,on_text)
     raise ValueError("Ferramenta desconhecida.")

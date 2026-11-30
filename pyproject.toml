@@ -13,4 +13,4 @@ dk-ai = "dkai.__main__:main"
 [tool.setuptools]
 packages = ["dkai", "dkai.modules", "dkai.resources"]
 [tool.setuptools.package-data]
-"dkai.resources" = ["*.svg", "*.css", "cat/*.svg", "fonts/*.ttf", "fonts/*-OFL.txt"]
+"dkai.resources" = ["*.svg", "*.css", "*.ini", "cat/*.svg", "fonts/*.ttf", "fonts/*-OFL.txt"]

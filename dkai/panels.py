@@ -2,19 +2,17 @@
 import importlib.util
 import json
 import os
-import sys
 from pathlib import Path
 from gi.repository import Gtk, GLib, Pango
-from . import core,extensions,models,productivity
-from .desktop import Cat,STATES,box,button,css,label,pack
-from .state import now
+from . import core,extensions,models
+from .mascot import STATES
+from .desktop import Cat,box,button,css,label,pack
 
 def autostart_path():
     return Path(os.getenv("XDG_CONFIG_HOME") or Path.home()/".config")/"autostart"/"br.dkai.Desktop.desktop"
 
 def set_autostart(on):
     import shutil
-    from .mascot import ASSETS
     path=autostart_path()
     if not on:
         path.unlink(missing_ok=True);return
@@ -173,12 +171,13 @@ def render(ui,page):
                 Path(target).write_text(json.dumps(records,ensure_ascii=False,indent=2))
         btn(line,"Exportar",export)
     elif page=="Modelos":
-        p=card("Inteligência local","A conversa usa o modelo geral. Perguntas sobre programação usam o Qwen Coder quando instalado.")
+        p=card("Inteligência local","A análise local de arquivos de código usa o Qwen Coder quando instalado.")
         select(p,"Motor",["local","ollama"],s.pref("provider"),lambda v:s.set("provider",v))
         edit(p,"Modelo Ollama","model")
         p=card("Provedor remoto","Use «nuvem» antes da mensagem para revisar o destino e autorizar o envio.")
-        toggle(p,"Modo offline (pausa pesquisa e IA remota)","offline")
-        toggle(p,"Usar este provedor para perguntas livres (com confirmação)","cloud_chat")
+        from .voice_config import online_allowed
+        toggle(p,"Modo offline (pausa pesquisa e IA remota)","offline",initial=not online_allowed(s))
+        pack(p,label("Conversa falada usa Groq ou Gemini conforme voz.ini."))
         select(p,"Preencher endereço",list(models.SOURCES),"",lambda v:(s.set("endpoint",models.SOURCES[v]),ui.show(page)))
         edit(p,"Endpoint compatível com OpenAI","endpoint");edit(p,"Modelo remoto","remote_model");edit(p,"Chave no chaveiro","api_key",True)
     elif page=="Permissões":
@@ -206,12 +205,12 @@ def render(ui,page):
         toggle(p,"Abrir no login",None,set_autostart,autostart_path().is_file())
         toggle(p,"Mostrar lembretes","notify")
     elif page=="Áudio":
-        p=card("Voz local","Ctrl + Espaço inicia o microfone nesta janela. Esc interrompe a escuta, a fala e o trabalho ativo.")
-        select(p,"Voz",["Faber","eSpeak NG"],s.pref("voice"),lambda v:s.set("voice",v))
+        p=card("Voz","O atalho de voz inicia o microfone nesta janela. Esc interrompe a escuta, a fala e o trabalho ativo.")
+        pack(p,label("Voz online e atalho configuráveis em voz.ini. A voz offline é Faber."))
         toggle(p,"Ler respostas em voz alta","tts");toggle(p,"Modo silencioso","silent");toggle(p,"Salvar transcrições","transcripts")
-        scale(p,"Velocidade","speed",-80,80);scale(p,"Volume da fala","volume",0,100);edit(p,"Palavra de ativação","wake")
+        scale(p,"Volume da fala","volume",0,100);edit(p,"Palavra de ativação","wake")
         toggle(p,"Ativar escuta de comandos ao abrir o DK","wake_start")
-        line=row(p);btn(line,"Escutar ativação",lambda:ui.listen(True));btn(line,"Conversa contínua",lambda:ui.listen(False,True))
+        line=row(p);btn(line,"Escutar ativação",lambda:ui.listen(True));btn(line,"Conversa contínua",lambda:ui.listen())
     elif page=="Ferramentas":
         p=card("Ferramentas")
         for name in ("Computador","Developer","Tarefas e agenda","Memória","Automações","Permissões","Atividade","Atualizações","Módulos"):

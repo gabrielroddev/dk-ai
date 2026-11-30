@@ -15,21 +15,22 @@ class LocalSession:
         self.process = None
         self.socket_path = None
 
-    def prepare(self, base, model=None):
+    def prepare(self, base, model=None, context_size=2048):
         exe = base / "llama" / "llama-server"
         model = model or base / "qwen.gguf"
         if not exe.is_file() or not model.is_file():
             return None
-        if self.process is not None and self.process.poll() is None and self.model==model:
+        if self.process is not None and self.process.poll() is None and self.model==model and self.context_size==context_size:
             return str(self.socket_path)
         self.close()
         self.model = model
+        self.context_size = context_size
         self.folder = tempfile.TemporaryDirectory(prefix="dk-chat-",dir="/tmp")
         self.socket_path = Path(self.folder.name) / "chat.sock"
         try:
             self.process = subprocess.Popen(
                 [sys.executable, str(Path(__file__).resolve()), str(os.getpid()), str(exe), "-m", str(model), "--host", str(self.socket_path),
-                 "-t","3","-c","2048","-np","1","--no-warmup","--no-webui","--sleep-idle-seconds","180"],
+                 "-t","3","-c",str(context_size),"-np","1","--no-warmup","--no-webui","--sleep-idle-seconds","180"],
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except OSError:
             self.close()

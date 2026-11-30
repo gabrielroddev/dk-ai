@@ -60,29 +60,24 @@ class DesktopTests(unittest.TestCase):
             "import subprocess,sys,time;from pathlib import Path;"
             "p=subprocess.Popen([sys.executable,'-c','import time;time.sleep(20)']);"
             "Path(sys.argv[1]).write_text(str(p.pid));time.sleep(20)",str(pidfile)],start_new_session=True)
-        self.d.jobs["speak"]=child;self.d.continuous=True;self.d.resume_wake=True
+        self.d.jobs["speak"]=child
         self.pump(lambda:pidfile.exists() and pidfile.stat().st_size>0)
         pid=int(pidfile.read_text())
         self.d.stop();child.wait(timeout=3)
         self.pump(lambda:not psutil.pid_exists(pid) or psutil.Process(pid).status()==psutil.STATUS_ZOMBIE)
         self.d.event("speak",child,{"erro":"evento atrasado"})
         self.assertNotIn(("DK","evento atrasado"),self.d.chat)
-        self.assertFalse(self.d.jobs or self.d.resume_wake or self.d.continuous)
+        self.assertFalse(self.d.jobs)
 
     def test_voz_em_partes_sem_repetir(self):
-        d=self.d;job=object();speaking=object()
-        d.active_tool="local";d.jobs["execute"]=job
-        d.s.set("tts",True);spoken=[]
-        def speak(answer,tool=None):
-            spoken.append(answer);d.jobs["speak"]=speaking
-        d.say_answer=speak
+        d=self.d;job=object();d.active_tool="chat";d.jobs["execute"]=job
+        spoken=[];d.queue_phrase=spoken.append
         try:
             d.event("execute",job,{"parte":"A resposta já está aqui."})
-            d.event("execute",job,{"parte":" E tem mais."})
             self.assertEqual(spoken,["A resposta já está aqui."])
-            d.event("execute",job,{"text":"A resposta já está aqui. E tem mais."})
-            d.finished("speak",speaking,0)
-            self.assertEqual(spoken,["A resposta já está aqui.","E tem mais."])
+            d.event("execute",job,{"parte":" E tem mais"})
+            d.event("execute",job,{"text":"A resposta já está aqui. E tem mais"})
+            self.assertEqual(spoken,["A resposta já está aqui.","E tem mais"])
         finally:d.jobs.clear()
 
     def test_pesquisa_por_voz_preserva_parada(self):
@@ -129,3 +124,13 @@ class DesktopTests(unittest.TestCase):
             self.assertGreater(len(d.view.get_children()),1)
         d.s.set("theme","escuro");d.theme()
         self.assertTrue(d.strip.get_style_context().has_class("dark"))
+
+    def test_falar_por_cima_cancela_audio_e_geracao(self):
+        d=self.d;listener=object();job=object();d.jobs.update(listen=listener,execute=job,speak=object())
+        d.active_tool="chat";d.voice_buffer="restante"
+        try:
+            with patch.object(d,"kill",side_effect=lambda name:d.jobs.pop(name,None)):
+                d.event("listen",listener,{"mic":"fala"})
+            self.assertEqual(d.jobs,{"listen":listener});self.assertEqual(d.voice_buffer,"")
+            d.event("execute",job,{"parte":"resultado tardio"});self.assertEqual(d.partial,"")
+        finally:d.jobs.clear()
