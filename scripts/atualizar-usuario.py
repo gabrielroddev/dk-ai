@@ -19,8 +19,8 @@ def update(root, base):
     edition = marker.read_text().strip()
     manifest = {}
     for filename in ("upgrade-0.1.1.json","upgrade-0.1.2.json","upgrade-0.1.3.json","upgrade-conversa.json"):
-        for rel,(old,new) in json.loads((root / "packaging" / filename).read_text()).items():
-            manifest.setdefault(rel,[]).extend((old,new))
+        for rel,hashes in json.loads((root / "packaging" / filename).read_text()).items():
+            manifest.setdefault(rel,[]).extend(hashes)
     with (base / "instalacao.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         replacements = []
